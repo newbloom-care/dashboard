@@ -99,6 +99,7 @@
   .side a:hover, .tabs a:hover { color:var(--ink); text-decoration:none; }
   .side a.on, .tabs a.on { background:#fff; color:var(--ink); font-weight:500; box-shadow:0 1px 3px rgba(0,0,0,.08); }
   .side a .c { font-size:12px; color:var(--mute); }
+  .layout > .side { overflow:visible; } .side .rmenu > div a { display:block; color:var(--ink); }
   .chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; }
   .chips a { padding:4px 12px; border-radius:999px; background:rgba(255,255,255,.55); box-shadow:inset 0 0 0 1px var(--rule); font-size:13.5px; color:var(--ink2); }
   .chips a:hover { color:var(--ink); text-decoration:none; }
@@ -156,6 +157,20 @@
   /* ---- audit report ---- */
   .rep h2 { font-size:17px; margin-top:38px; } .rep h3 { font-size:14.5px; font-weight:600; margin:22px 0 8px; }
   .rep table td:first-child { width:30%; } .rep .theme { font-size:11.5px; color:var(--mute); white-space:nowrap; } .rep td select { width:auto; max-width:140px; padding:5px 8px; font-size:13px; } .qbar { background:var(--glass2); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); padding:10px; border-radius:14px; box-shadow:var(--lift); margin:6px 0 14px; } details.answered { margin:8px 0 14px; } details.answered > summary { cursor:pointer; font-weight:500; padding:8px 2px; } .qcard textarea { width:100%; min-height:44px; margin-top:8px; } .tick { display:flex; gap:6px; align-items:center; margin-top:6px; font-size:13px; color:var(--mute); } .tick input { width:auto; } .clar a { display:flex; justify-content:space-between; align-items:center; padding:7px 2px; border-bottom:1px solid rgba(0,0,0,.05); } .clar a:last-child { border-bottom:0; } html { background:#d9dadc; }
+  .ck, .cq { display:flex; gap:12px; align-items:flex-start; padding:12px 14px; background:var(--glass2); border-radius:12px; margin-bottom:6px; box-shadow:var(--lift); }
+  .ck input[type=checkbox] { width:20px; height:20px; margin:1px 0 0; accent-color:#1f2a24; flex:none; cursor:pointer; }
+  .ckb { flex:1; min-width:0; cursor:pointer; } .ckt { font-weight:500; line-height:1.35; } .ckm { font-size:13px; color:var(--mute); margin-top:3px; }
+  .more { color:var(--ink); text-decoration:underline; text-decoration-color:rgba(0,0,0,.25); cursor:pointer; } .why { display:block; margin-top:4px; } .why[hidden] { display:none; }
+  .ckd { display:none; margin-top:8px; font-size:14px; } .ck.open .ckd { display:block; } .ck.done .ckt { text-decoration:line-through; color:var(--mute); }
+  .cqn { width:24px; height:24px; border-radius:50%; background:rgba(0,0,0,.07); font-size:12.5px; display:flex; align-items:center; justify-content:center; flex:none; margin-top:1px; }
+  .cq.done .cqn { background:#1f2a24; color:#fff; } .cq textarea { width:100%; min-height:38px; margin-top:8px; resize:none; overflow:hidden; }
+  .progw { display:flex; align-items:center; gap:12px; margin:14px 0 6px; } .prog { flex:1; max-width:360px; height:6px; background:rgba(0,0,0,.08); border-radius:4px; overflow:hidden; } .prog i { display:block; height:100%; background:#1f2a24; transition:width .3s; }
+  .stephd { display:flex; align-items:flex-start; gap:10px; margin:26px 0 10px; font-size:17px; font-weight:600; } .stephd > b { width:26px; height:26px; border-radius:50%; background:#1f2a24; color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center; flex:none; }
+  .auhead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; } .lead { margin-top:10px; } details.more2 > summary { cursor:pointer; color:var(--mute); font-size:13px; margin-top:6px; }
+  .rmenu { position:relative; } .rmenu > summary { list-style:none; cursor:pointer; } .rmenu > summary::-webkit-details-marker { display:none; }
+  .rmenu > div { position:absolute; right:0; top:calc(100% + 6px); background:#fff; border-radius:10px; padding:6px; min-width:250px; z-index:6; box-shadow:0 8px 24px rgba(0,0,0,.12); }
+  .rmenu > div a { display:block; padding:9px 10px; border-radius:6px; cursor:pointer; } .rmenu > div a:hover { background:rgba(0,0,0,.05); }
+  details.restbox { margin-top:22px; } details.restbox > summary { cursor:pointer; font-size:17px; font-weight:600; padding:6px 0 10px; }
   .rep .scope { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
   .rep .scope div { background:rgba(255,255,255,.5); border-radius:12px; padding:10px 12px; font-size:13px; color:var(--ink2); box-shadow:inset 0 0 0 1px var(--edge); }
   .rep .scope b { display:block; font-size:20px; font-weight:400; color:var(--ink); }
@@ -333,7 +348,7 @@ function route(){
   navBar(v==='branch'?'branch':'');
   if (v==='branch') return branchView(ROUTE[1], ROUTE[2]||'overview', ROUTE[3]);
   if (v==='resident') return residentView(ROUTE[1], ROUTE[2]||'today');
-  if (v==='audit') return auditView(ROUTE[1]);
+  if (v==='audit') return auditView(ROUTE[1], ROUTE[2]);
   if (v==='careplan') return carePlanView(ROUTE[1]);
   if (v==='audits') return ROUTE[1] ? homeAuditView(ROUTE[1]) : auditsHub();
   if (v==='forms') return formsHub();
@@ -460,6 +475,7 @@ function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not re
 // ======================================================================
 // Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
 // ======================================================================
+var MAIN_SECS=['overview','questions','residents','audits'];
 var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Clarifications'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily forms'],['audits','Audits'],['handover','Handover sheet']];
 function fetchBranch(id, fresh){
   var c=BR[id]; if (c && !fresh && Date.now()-c.t<90000) return Promise.resolve(c.d);
@@ -481,7 +497,10 @@ function branchView(id, sec, sub, quiet){
     var k=d.kpi, counts={alerts:d.findings.length, questions:nq, residents:k.residents, reviews:k.reviews_overdue+k.reviews_due, registers:d.registers.length+k.in_hospital, audits:d.audits.length};
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+esc(d.home.name)+'</div>'+
       '<h1>'+esc(d.home.name)+'</h1><div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
-    h+='<div class="layout"><div class="side noprint">'+SECTIONS.map(function(s){ return '<a class="'+(s[0]===sec?'on':'')+'" onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]!==undefined?'<span class="c">'+counts[s[0]]+'</span>':'')+'</a>'; }).join('')+'</div><div id="sec">';
+    var tabA=function(s){ return '<a class="'+(s[0]===sec?'on':'')+'" onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]?'<span class="c">'+counts[s[0]]+'</span>':'')+'</a>'; };
+    var main=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])>=0 && (s[0]!=='questions'||nq||sec==='questions'); }), more=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])<0; });
+    var inMore=more.filter(function(s){ return s[0]===sec; })[0];
+    h+='<div class="layout"><div class="side noprint">'+main.map(tabA).join('')+(inMore?tabA(inMore):'')+'<details class="rmenu"><summary><a>More ▾</a></summary><div>'+more.filter(function(s){ return s!==inMore; }).map(function(s){ return '<a onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]?' <span class="sub">'+counts[s[0]]+'</span>':'')+'</a>'; }).join('')+'</div></details></div><div id="sec">';
     var f={overview:bOverview, alerts:bAlerts, questions:bQuestions, residents:bResidents, reviews:bReviews, registers:bRegisters, forms:bForms, audits:bAudits, handover:bHandover}[sec]||bOverview;
     h+=f(d, sub)+'</div></div><p class="advisory">'+esc(d.advisory)+'</p>';
     $('app').innerHTML=h;
@@ -493,13 +512,13 @@ function branchView(id, sec, sub, quiet){
 function bOverview(d){
   var k=d.kpi, id=d.home.home_id;
   var h='<div class="tiles" style="margin-top:0">'+tile(k.urgent,'Urgent','',{colour:k.urgent?'var(--urgent)':'',go:'#/branch/'+id+'/alerts/urgent'})+tile(k.action,'Action required','',{go:'#/branch/'+id+'/alerts/action'})+
-    tile(k.reviews_overdue,'Reviews overdue','',{go:'#/branch/'+id+'/reviews'})+tile(k.missed_mustdo,'Missed essential tasks','yesterday',{go:'#/branch/'+id+'/forms'})+tile(k.fluid_total?pct(k.fluid_met,k.fluid_total)+'%':'–','Fluid target met',k.fluid_met+' of '+k.fluid_total,{go:'#/branch/'+id+'/residents/fluids'})+'</div>';
+    tile(k.reviews_overdue,'Reviews overdue','',{go:'#/branch/'+id+'/reviews'})+'</div>';
   var list=d.findings.slice().sort(function(a,b){ return (RANK[a.level]-RANK[b.level]) || (b.overdue_days-a.overdue_days); });
   h+='<h2>To do</h2>'+(list.length?list.map(function(a){ return alertHtml(a); }).join(''):'<div class="card sub">Nothing open for this branch.</div>');
   var q=d.questions||{}, qr=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
   if (qr.length) h+='<h2>Clarifications <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+'</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
     return '<a onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><span>'+esc(r.name)+' <span class="sub">Room '+esc(r.room)+'</span></span><span class="pip">'+q[r.resident_id]+'</span></a>'; }).join('')+(qr.length>6?'<a onclick="nav(\'#/branch/'+id+'/questions\')" class="sub">All '+qr.length+' ›</a>':'')+'</div>';
-  var ch=d.residents.filter(function(r){ return r.changes && r.changes!=='first capture'; });
+  var ch=[];
   if (ch.length) h+='<h2>Changes since last PCS sync</h2><table>'+ch.slice(0,15).map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.changes)+'</td></tr>'; }).join('')+'</table>';
   return h;
 }
@@ -701,7 +720,8 @@ function questionsHtml(qs, id, homeId){
     '<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner||q.needed?'<div class="sub">'+(q.owner?'Responsible: '+esc(q.owner):'')+(q.owner&&q.needed?' · ':'')+(q.needed?'Evidence needed: '+esc(q.needed):'')+'</div>':'')+
     '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Answer">'+esc(q.answer||'')+'</textarea>'+(q.answer?'':'<label class="tick noprint"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Resolved (records corrected)</label>')+(q.answered_by?'<div class="sub">Completed by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
   if (!qs.length) return '<p class="empty">No clarifications.</p>';
-  var h='';
+  var n=0; card=function(q){ return ckQ(q, ++n); };
+  var h='<div class="sub" style="margin-bottom:10px">Where the records disagree. Answer what is true now, and correct PCS to match.</div>';
   h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save</button><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All clarifications complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
   if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'<div class="actions noprint"><button onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save changes</button></div></details>';
   return h;
@@ -752,8 +772,8 @@ function auditsHub(){
     call('getGroupAuditSummary').then(function(g){ if(!g.rows.length||!$('grp_sum')) return;
       var cell=function(c){ if(c.pct===null) return '<td class="sub">–</td>'; var d=c.prev===null?'':c.pct>c.prev?' ▲':c.pct<c.prev?' ▼':'';
         return '<td'+(c.systemic?' style="color:var(--action);font-weight:600"':'')+'>'+c.pct+'%'+d+'</td>'; };
-      $('grp_sum').innerHTML='<h2>Group summary</h2><div class="sub" style="margin-bottom:8px">Share of audited residents with each theme. Bold: a third or more (systemic). ▲▼ against the previous round.</div><div style="overflow-x:auto"><table><tr><th>Theme</th>'+g.homes.map(function(x){ return '<th class="nw">'+esc(x.name)+'</th>'; }).join('')+'</tr>'+
-        g.rows.map(function(r){ return '<tr><td><b style="font-weight:500">'+esc(THEMES[r.theme]||r.theme)+'</b>'+(r.systemic_homes>1?' '+badge('urgent','Group-level'):'')+'</td>'+r.homes.map(cell).join('')+'</tr>'; }).join('')+'</table></div>';
+      $('grp_sum').innerHTML='<details class="restbox"><summary>Themes across the group <span class="sub">'+g.rows.length+'</span></summary><div class="sub" style="margin-bottom:8px">Share of audited residents with each theme. A third or more is a home-wide problem.</div><div style="overflow-x:auto"><table><tr><th>Theme</th>'+g.homes.map(function(x){ return '<th class="nw">'+esc(x.name)+'</th>'; }).join('')+'</tr>'+
+        g.rows.map(function(r){ return '<tr><td><b style="font-weight:500">'+esc(THEMES[r.theme]||r.theme)+'</b>'+(r.systemic_homes>1?' '+badge('urgent','Group-level'):'')+'</td>'+r.homes.map(cell).join('')+'</tr>'; }).join('')+'</table></div></details>';
     }).catch(function(){});
   }).catch(fail);
 }
@@ -815,9 +835,16 @@ function uploadPhoto(id, input){
 // ======================================================================
 // Audit (protocol v2.1): urgent actions, findings, questions for staff answered here
 // ======================================================================
-function auditView(id){
+function auditView(id, mode){
   loading();
   call('getAudit', id).then(function(a){
+    var ready = a.status!=='requested' && a.status!=='in progress';
+    $('app').innerHTML = (mode==='full' || !ready) ? auditFullHtml(a, id) : auditChecklist(a);
+  }).catch(fail);
+}
+// The complete written report (what the Word files hold), on screen. Opened from Reports › Full report.
+function auditFullHtml(a, id){
+  {
     var T=function(t){ return a.items.filter(function(i){ return i.type===t; }); };
     var st=function(i){ return '<select class="noprint" onchange="auditItem(\''+i.item_id+'\', null, this.value)">'+['open','done – check PCS','not needed'].map(function(s){ return '<option'+(i.status===s?' selected':'')+'>'+s+'</option>'; }).join('')+'</select>'; };
     var find=function(list){ return '<table><tr><th>Finding and evidence</th><th>Action required</th><th class="hide-sm">Owner</th><th class="hide-sm">By</th><th class="noprint"></th></tr>'+list.map(function(i){
@@ -832,7 +859,7 @@ function auditView(id){
       h+='<div class="card" style="margin-top:16px"><b style="font-weight:500">In progress</b><div class="sub" style="margin:4px 0 12px">This page updates automatically.</div>'+
         steps.map(function(s,i){ return '<div class="step'+(s[1]?' on':'')+'"><i>'+(s[1]&&i===0?'✓':i+1)+'</i>'+s[0]+'</div>'; }).join('')+'</div>';
       clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audit/'+id) auditView(id); }, window.__DEMO_TOKEN?2500:30000);
-      $('app').innerHTML=h+'</div>'; return;
+      return h+'</div>';
     } else {
       h+='<div class="dl noprint">'+(files.length?files.map(function(f,i){ return '<a class="btn'+(i?'':' primary')+'" href="'+esc(f.text)+'" target="_blank" title="Word file">'+esc(f.area)+'</a>'; }).join(''):
         (a.docx_link?'<a class="btn primary" href="'+esc(a.docx_link)+'" target="_blank">Download Word file</a>':'<button class="primary" onclick="wordFromPage()">Download Word file</button>'))+'<button onclick="print()">Print</button></div>';
@@ -874,10 +901,74 @@ function auditView(id){
       return '<tr><td class="sub">'+esc(i.area)+'</td><td>'+esc(i.text)+(i.evidence?'<div class="sub">'+esc(i.evidence)+'</div>':'')+'</td><td>'+(/^Unresolved/.test(i.action||'')?'<span style="color:var(--action)">'+esc(i.action)+'</span>':esc(i.action||''))+'</td></tr>'; }).join('')+'</table>';
     if (email.length) h+='<h2 id="au_mail">Cover email to the Home Manager</h2><div class="card email">'+esc(email[0].text)+'</div>';
     if (check.length) h+='<h2>Independent check</h2><div class="card"><ul style="margin:0;padding-left:18px">'+check.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul></div>';
-    h+='</div>';
-    $('app').innerHTML=h;
-  }).catch(fail);
+    return h+'</div>';
+  }
 }
+
+// ======================================================================
+// Audit as a checklist: tick each action when done, answer each clarification. The written reports are under "Reports".
+// ======================================================================
+function isDone(i){ return /^done|^not needed/.test(i.status||''); }
+function ckItem(i, when, extra){ var d=isDone(i);
+  return '<div class="ck'+(d?' done':'')+(extra?' x':'')+'" id="ck_'+esc(i.item_id)+'"><input type="checkbox"'+(d?' checked':'')+' onchange="tickItem(\''+esc(i.item_id)+'\',this)" aria-label="Mark done">'+
+    '<div class="ckb" onclick="this.parentNode.classList.toggle(\'open\')"><div class="ckt">'+esc(i.text)+'</div>'+
+    '<div class="ckm">'+[i.owner, i.due||when].filter(Boolean).map(esc).join(' · ')+((i.action||i.evidence)?' · <span class="more">details</span>':'')+'</div>'+
+    '<div class="ckd">'+(i.action?'<div><b style="font-weight:500">What to do:</b> '+esc(i.action)+'</div>':'')+(i.evidence?'<div class="sub" style="margin-top:4px">'+esc(i.evidence)+'</div>':'')+'</div></div></div>'; }
+// One clarification, survey style: the question, a short answer box, and a tick for "already corrected in PCS".
+function ckQ(q, n){ var ans=String(q.answer||'').trim(), why=q.evidence||'';
+  return '<div class="cq'+(ans?' done':'')+'"><div class="cqn">'+(ans?'✓':n)+'</div><div style="flex:1;min-width:0"><div class="ckt">'+esc(q.text)+'</div>'+
+    '<div class="ckm">'+esc([q.owner, q.needed||q.action?'evidence: '+(q.needed||q.action):''].filter(Boolean).join(' · '))+(why?' · <span class="more" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">why we ask</span><span class="why" hidden>The records say: '+esc(why)+'</span>':'')+'</div>'+
+    '<textarea class="qa" rows="1" data-id="'+esc(q.item_id)+'" placeholder="Type the answer">'+esc(ans)+'</textarea>'+
+    (ans?'<div class="ckm">'+esc(q.answered_by||'')+(q.answered_on?' · '+esc(q.answered_on):'')+'</div>':'<label class="tick"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Already corrected in PCS</label>')+'</div></div>'; }
+function auditChecklist(a){
+  var T=function(t){ return a.items.filter(function(i){ return i.type===t; }); };
+  var urgent=T('urgent'), important=T('important'), minor=T('minor'), mca=T('mca'), qs=T('question'), plan=T('plan'), outs=T('outstanding'), corr=T('corrected'), pos=T('positive'), files=T('file');
+  var stage2=/Stage 2/.test(a.stage||''), firstName=String(a.name||'').split(' ')[0];
+  var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); });
+  var h='<div class="crumbs noprint"><a onclick="history.back()">‹ Back</a></div>';
+  h+='<div class="auhead"><div><h1>'+esc(a.name)+'</h1><div class="sub">'+esc(a.stage||'Audit')+(a.room?' · Room '+esc(a.room):'')+' · '+esc(a.home||'')+' · '+esc(a.requested_on||'')+'</div></div>';
+  h+='<details class="rmenu noprint"><summary class="btn">Reports</summary><div>'+files.map(function(f){ return '<a href="'+esc(f.text)+'" target="_blank" rel="noopener">'+esc(f.area)+' <span class="sub">Word</span></a>'; }).join('')+
+    (!files.length&&a.docx_link?'<a href="'+esc(a.docx_link)+'" target="_blank" rel="noopener">Audit report <span class="sub">Word</span></a>':'')+
+    '<a onclick="nav(\'#/audit/'+a.audit_id+'/full\')">Full report on screen</a><a onclick="nav(\'#/resident/'+a.resident_id+'/today\')">'+esc(firstName)+'\'s page</a></div></details></div>';
+  var main=stage2?[].concat(urgent,outs,plan,important,mca,minor):urgent, all=main.length+qs.length, done=main.filter(isDone).length+(qs.length-openQ.length);
+  h+='<div id="prog" class="progw"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+done+' of '+all+' done</span></div>';
+  if (a.summary){ var s=String(a.summary), cut=s.search(/[.!?]\s/); var lead=cut>0&&cut<260?s.slice(0,cut+1):s.slice(0,240)+(s.length>240?'…':'');
+    h+='<div class="card lead">'+esc(lead)+(s.length>lead.length||pos.length?'<details class="more2"><summary>Read more</summary><p>'+esc(s)+'</p>'+(pos.length?'<b style="font-weight:500">Done well</b><ul>'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul>':'')+'</details>':'')+'</div>'; }
+  var n=0, step=function(title, sub){ n++; return '<div class="stephd"><b>'+n+'</b><div>'+title+(sub?'<div class="sub" style="font-weight:400;font-size:13px">'+sub+'</div>':'')+'</div></div>'; };
+  var list=function(items, when, extra){ return items.map(function(i){ return ckItem(i, when, extra); }).join(''); };
+  if (urgent.length) h+=step('Do today', 'Risk of harm or a legal breach. Tick each one when it is done.')+list(urgent,'Today');
+  if (stage2 && outs.length) h+=step('Still to put right', 'From the first audit.')+list(outs);
+  if (stage2 && plan.length) h+=step('Action plan', 'In this order.')+list(plan);
+  if (qs.length){
+    h+=step('Check with staff', openQ.length?'Where the records disagree. Answer what is true now, and correct PCS to match.':'All answered.');
+    var k=0; h+=qs.map(function(q){ return ckQ(q, ++k); }).join('');
+    h+='<div class="actions noprint qbar"><button class="primary" onclick="saveClar(\''+a.audit_id+'\',\''+a.resident_id+'\')">Save answers</button><span class="sub">'+(openQ.length?openQ.length+' to answer':'You can still edit answers.')+'</span></div>';
+  }
+  if (!stage2){
+    h+=step('Full audit', a.next ? '' : (openQ.length ? 'Runs overnight once every question is answered (or after 7 days).' : 'Scheduled for the overnight run.'));
+    h+='<div class="card">'+(a.next ? esc(a.next.stage||'Full audit')+': '+(/requested|in progress/.test(a.next.status)?'scheduled for tonight.':'<a onclick="nav(\'#/audit/'+a.next.audit_id+'\')">ready – open it</a>') :
+      (openQ.length ? openQ.length+' question'+(openQ.length===1?'':'s')+' still to answer. <a onclick="askStage2(\''+a.audit_id+'\')">Run it now anyway</a>' : 'Scheduled for tonight.'))+'</div>';
+  }
+  var rest=[].concat(important, mca, minor);
+  if (rest.length){ var openRest=rest.filter(function(i){ return !isDone(i); }).length;
+    h+='<details class="restbox"'+(stage2?' open':'')+'><summary>'+(stage2?'Findings':'Also found')+' <span class="sub">'+openRest+' open of '+rest.length+'</span></summary>'+
+      list(important,'Within 7 days',!stage2)+list(mca,'Within 7 days',!stage2)+list(minor,'When possible',!stage2)+'</details>'; }
+  if (corr.length) h+='<details class="restbox"><summary>Put right since the first audit <span class="sub">'+corr.length+'</span></summary><ul>'+corr.map(function(i){ return '<li>'+esc(i.text)+(i.evidence?' <span class="sub">'+esc(i.evidence)+'</span>':'')+'</li>'; }).join('')+'</ul></details>';
+  return h+'<p class="advisory">AI-generated, advisory only. Check against the PCS record before acting.</p>';
+}
+function updProg(){ var all=document.querySelectorAll('#app .ck:not(.x), #app .cq').length, d=document.querySelectorAll('#app .ck.done:not(.x), #app .cq.done').length, p=$('prog');
+  if(p){ p.querySelector('i').style.width=(all?Math.round(100*d/all):100)+'%'; p.querySelector('span').textContent=d+' of '+all+' done'; } }
+function tickItem(id, cb){ var row=$('ck_'+id); if(row) row.classList.toggle('done', cb.checked); updProg();
+  call('saveAuditAnswer', id, null, cb.checked?'done – check PCS':'open').then(function(){ Object.keys(BR).forEach(function(k){BR[k].t=0;}); })
+    .catch(function(e){ cb.checked=!cb.checked; if(row) row.classList.toggle('done', cb.checked); updProg(); toast(e.message); }); }
+function saveClar(auditId, rid){
+  var done={}; Array.prototype.forEach.call(document.querySelectorAll('#app input.qd'), function(c){ if(c.checked) done[c.getAttribute('data-id')]=1; });
+  var list=Array.prototype.map.call(document.querySelectorAll('#app textarea.qa'), function(t){ var i=t.getAttribute('data-id'); return { item_id:i, answer:t.value, done:!!done[i] }; });
+  call('saveResidentAnswers', rid, list).then(function(r){ Object.keys(BR).forEach(function(k){BR[k].t=0;});
+    toast(r.saved ? 'Saved'+(r.stage2?' · full audit scheduled for tonight':r.left?' · '+r.left+' still to answer':'') : 'Nothing new to save'); auditView(auditId);
+  }).catch(function(e){ toast(e.message); }); }
+// answer boxes grow as you type
+document.addEventListener('input', function(e){ if(e.target.matches && e.target.matches('textarea.qa')){ e.target.style.height='auto'; e.target.style.height=(e.target.scrollHeight+2)+'px'; } });
 function submitAnswers(auditId){
   var list=Array.prototype.map.call(document.querySelectorAll('#app textarea.qa'), function(t){ return { item_id: t.getAttribute('data-id'), answer: t.value }; });
   call('saveAuditAnswers', auditId, list).then(function(r){
