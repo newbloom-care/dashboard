@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newbloom – Care dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Newbloom care dashboard. From the newbloom Pinterest board: a quiet grey workspace like a desktop app,
+     a thin dark icon rail, a frosted side column of what needs doing, and frosted glass panels for the page.
+     Inter at light weights; colour only marks how urgent something is. The home page is a to-do list, not charts. */
+  :root { --bg:#d9dadc; --glass:rgba(250,251,250,.52); --glass2:rgba(255,255,255,.72); --edge:rgba(255,255,255,.8);
+          --ink:#1d1e20; --ink2:#55585e; --mute:#8b8e94; --faint:#b3b6ba; --rule:rgba(20,22,26,.08); --rule2:rgba(20,22,26,.05); --dark:#26272a;
+          --urgent:#d92d20; --action:#ef7d1a; --watch:#3b6fd8; --good:#2e9e5b; --none:#b8bbc0; --blue:#2f6fd6;
+          --paper:var(--glass2); --page:var(--bg); --line:var(--rule); --line2:var(--rule2); --green:var(--ink); --tint:rgba(255,255,255,.55);
+          --spruce:var(--ink); --mist:var(--tint); --sage:var(--faint); --accent:var(--ink); --muted:var(--mute); --card:var(--glass2);
+          --disp:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif; --text:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+          --blur:blur(30px) saturate(185%); --lift:inset 0 1px 0 rgba(255,255,255,.95), 0 1px 1px rgba(0,0,0,.03), 0 18px 44px -20px rgba(28,40,33,.30); }
+  * { box-sizing:border-box; }
+  html { -webkit-font-smoothing:antialiased; }
+  body { margin:0; font-family:var(--text); color:var(--ink); font-size:14.5px; line-height:1.5; letter-spacing:-.005em;
+         background:radial-gradient(55vw 55vh at 92% 4%, rgba(206,226,211,.95) 0%, transparent 62%), radial-gradient(50vw 50vh at 30% 0%, rgba(222,231,242,.9) 0%, transparent 60%), radial-gradient(60vw 60vh at 4% 100%, rgba(214,222,216,.95) 0%, transparent 62%), radial-gradient(45vw 45vh at 70% 95%, rgba(238,230,220,.85) 0%, transparent 60%), linear-gradient(160deg,#eef0ee,#dfe3e0); background-attachment:fixed; min-height:100vh; }
+  a { color:var(--ink); cursor:pointer; text-decoration:none; } a:hover { text-decoration:underline; text-underline-offset:3px; }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:6px; }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+  .num { font-variant-numeric:tabular-nums; } .nw { white-space:nowrap; } .right { text-align:right; }
+  .glass { background:var(--glass); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); box-shadow:var(--lift), inset 0 0 0 1px var(--edge); }
+
+  /* ---- left: dark icon rail + frosted column ---- */
+  .rail { position:fixed; inset:14px auto 14px 14px; width:326px; gap:10px; z-index:10; }
+  .ico { width:70px; background:rgba(28,30,33,.84); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); border-radius:22px; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 0; box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 18px 40px -18px rgba(0,0,0,.45); }
+  .ico a, .ico .mark { width:58px; min-height:36px; border-radius:13px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:6px 0; color:#c9ccd1; cursor:pointer; }
+  .ico a span { font-size:10px; letter-spacing:.01em; line-height:1; } .ico .mark { width:38px; height:38px; min-height:0; padding:0; }
+  .ico .mark { background:#fff; color:var(--ink); font-weight:700; font-size:15px; margin-bottom:10px; cursor:pointer; }
+  .ico a:hover { background:rgba(255,255,255,.09); text-decoration:none; color:#fff; } .ico a.on { background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.1)); color:#fff; box-shadow:inset 0 1px 0 rgba(255,255,255,.25); }
+  .ico svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .ico .sp { flex:1; }
+  .col { flex:1; min-width:0; border-radius:24px; padding:14px 10px; display:flex; flex-direction:column; overflow:hidden;
+         background:var(--glass); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); box-shadow:var(--lift), inset 0 0 0 1px var(--edge); }
+  .col .brand { padding:8px 10px 16px; margin:0 2px 10px; border-bottom:1px solid var(--rule); } .col .brand img { height:46px; max-width:100%; display:block; cursor:pointer; mix-blend-mode:multiply; }
+  .search { position:relative; margin:0 2px 10px; }
+  .search input { width:100%; padding:8px 12px; border:0; border-radius:10px; background:rgba(255,255,255,.6); font:inherit; font-size:14px; box-shadow:inset 0 0 0 1px var(--rule); }
+  .search input:focus { outline:none; box-shadow:inset 0 0 0 1.5px var(--ink2); background:#fff; }
+  .search .res { position:absolute; left:0; top:44px; width:330px; background:rgba(252,252,253,.96); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); border-radius:14px; box-shadow:0 16px 40px -10px rgba(0,0,0,.25); display:none; overflow:hidden; padding:6px; z-index:20; }
+  .search .res a { display:flex; gap:10px; align-items:center; padding:7px 10px; border-radius:9px; }
+  .search .res a:hover { background:rgba(0,0,0,.05); text-decoration:none; }
+  .col nav { flex:1; overflow-y:auto; scrollbar-width:none; } .col nav::-webkit-scrollbar { display:none; }
+  .col nav .grp { font-size:12.5px; color:var(--mute); padding:14px 10px 4px; }
+  .col nav a { display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:9px; color:var(--ink2); font-size:14px; }
+  .col nav a:hover { background:rgba(255,255,255,.55); text-decoration:none; color:var(--ink); }
+  .col nav a.on { background:rgba(255,255,255,.85); color:var(--ink); font-weight:500; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .col nav a i { width:7px; height:7px; border-radius:50%; flex:none; background:var(--none); }
+  .col nav a i.u { background:var(--urgent); } .col nav a i.a { background:var(--action); } .col nav a i.w { background:var(--watch); } .col nav a i.o { background:transparent; box-shadow:inset 0 0 0 1.5px var(--faint); }
+  .pips { margin-left:auto; display:flex; gap:4px; }
+  .pip { font-size:11.5px; color:var(--ink2); min-width:20px; padding:0 6px; line-height:18px; border-radius:9px; background:rgba(20,22,26,.07); text-align:center; } .pip.u { color:#fff; background:var(--urgent); font-weight:600; }
+  .col .who { border-top:1px solid var(--rule); margin-top:8px; padding:10px 10px 2px; display:flex; flex-wrap:wrap; gap:2px 12px; font-size:13px; }
+  .col .who .nm { width:100%; font-weight:500; color:var(--ink); font-size:14px; }
+  .col .who a { color:var(--mute); } .col .who a:hover { color:var(--ink); }
+
+  /* ---- page ---- */
+  main { margin-left:354px; padding:14px 14px 40px 0; }
+  .pagewrap { min-height:calc(100vh - 28px); border-radius:28px; padding:clamp(22px,2.4vw,36px) clamp(22px,2.6vw,42px) 60px;
+              background:var(--glass); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); box-shadow:var(--lift), inset 0 0 0 1px var(--edge); }
+  .pagewrap > div { max-width:1080px; }
+  .crumbs { font-size:13px; color:var(--mute); margin-bottom:6px; } .crumbs a { color:var(--ink2); } .crumbs span { margin:0 6px; }
+  h1 { font-size:clamp(26px,2.4vw,34px); line-height:1.15; font-weight:500; letter-spacing:-.025em; margin:0 0 4px; }
+  h2 { font-size:15px; font-weight:600; margin:32px 0 10px; } h2 a { color:inherit; }
+  .sub { color:var(--ink2); font-size:14px; }
+  .advisory { color:var(--mute); font-size:12.5px; margin-top:40px; }
+
+  /* ---- panels ---- */
+  .card { background:var(--glass2); border-radius:16px; padding:18px 20px; box-shadow:inset 0 0 0 1px var(--edge), 0 1px 2px rgba(0,0,0,.04); }
+  .grid { display:grid; gap:18px; } .g2 { grid-template-columns:1fr 1fr; } .g3 { grid-template-columns:repeat(3,1fr); }
+  table { width:100%; border-collapse:separate; border-spacing:0; background:var(--glass2); border-radius:16px; overflow:hidden; box-shadow:inset 0 0 0 1px var(--edge), 0 1px 2px rgba(0,0,0,.04); }
+  th { text-align:left; font-size:12.5px; font-weight:500; color:var(--mute); padding:12px 16px 8px; border-bottom:1px solid var(--rule); }
+  td { padding:11px 16px; border-bottom:1px solid var(--rule2); font-size:14.5px; vertical-align:top; } tr:last-child td { border-bottom:0; }
+  tr.click { cursor:pointer; } tr.click:hover td { background:rgba(255,255,255,.6); }
+
+  /* ---- figures: light numbers, no boxes ---- */
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; margin-top:22px; }
+  .tile { padding:14px 16px; border-radius:14px; background:rgba(255,255,255,.45); box-shadow:inset 0 0 0 1px var(--edge); display:flex; flex-direction:column; }
+  .tile.click { cursor:pointer; } .tile.click:hover { background:rgba(255,255,255,.75); }
+  .tile .l { order:-1; font-size:13px; color:var(--mute); }
+  .tile .v { font-size:38px; font-weight:300; line-height:1.05; margin-top:6px; letter-spacing:-.03em; }
+  .tile .s { font-size:12.5px; color:var(--mute); }
+
+  /* ---- labels ---- */
+  .badge { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:500; padding:2px 9px; border-radius:999px; white-space:nowrap; background:rgba(255,255,255,.7); box-shadow:inset 0 0 0 1px var(--rule); color:var(--ink2); }
+  .badge i { width:7px; height:7px; border-radius:50%; display:inline-block; background:var(--none); }
+  .b-urgent i { background:var(--urgent); } .b-action i { background:var(--action); } .b-watch i { background:var(--watch); } .b-good i { background:var(--good); }
+  .b-urgent { color:#a8322a; }
+
+  /* ---- sections as a segmented strip ---- */
+  .layout { margin-top:18px; }
+  .side, .tabs { display:inline-flex; gap:2px; padding:3px; margin:18px 0 22px; border-radius:12px; background:rgba(20,22,26,.06); overflow-x:auto; max-width:100%; }
+  .side a, .tabs a { display:flex; gap:6px; align-items:baseline; padding:6px 12px; border-radius:9px; color:var(--ink2); font-size:14px; white-space:nowrap; }
+  .side a:hover, .tabs a:hover { color:var(--ink); text-decoration:none; }
+  .side a.on, .tabs a.on { background:#fff; color:var(--ink); font-weight:500; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .side a .c { font-size:12px; color:var(--mute); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; }
+  .chips a { padding:4px 12px; border-radius:999px; background:rgba(255,255,255,.55); box-shadow:inset 0 0 0 1px var(--rule); font-size:13.5px; color:var(--ink2); }
+  .chips a:hover { color:var(--ink); text-decoration:none; }
+  .chips a.on { background:var(--ink); color:#fff; box-shadow:none; }
+
+  /* ---- to-do rows ---- */
+  .alert { background:var(--glass2); border-radius:14px; margin-bottom:6px; position:relative; box-shadow:inset 0 0 0 1px var(--edge), 0 1px 2px rgba(0,0,0,.04); }
+  .alert::before { content:''; position:absolute; left:16px; top:22px; width:8px; height:8px; border-radius:50%; background:var(--none); }
+  .alert.urgent::before { background:var(--urgent); box-shadow:0 0 0 3px rgba(217,45,32,.16); } .alert.action::before { background:var(--action); } .alert.watch::before { background:var(--watch); }
+  .alert .line { display:flex; gap:12px; align-items:center; padding:11px 14px 11px 34px; cursor:pointer; border-radius:14px; }
+  .alert .line:hover { background:rgba(255,255,255,.6); }
+  .alert .t { flex:1; font-weight:500; font-size:14.5px; line-height:1.35; } .alert .m { font-size:12.5px; color:var(--mute); white-space:nowrap; }
+  .alert .quick { padding:4px 12px; font-size:13px; }
+  .alert .detail { display:none; padding:2px 20px 16px 80px; font-size:14.5px; } .alert.open .detail { display:block; }
+  .alert .detail p { margin:9px 0; max-width:75ch; } .alert .detail b { display:block; font-size:12.5px; font-weight:500; color:var(--mute); }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  .todo-home { font-size:13px; color:var(--mute); margin:18px 0 6px; } .todo-home a { color:var(--ink2); font-weight:500; }
+
+  /* ---- controls ---- */
+  button { font:inherit; font-size:14px; font-weight:500; padding:7px 14px; border-radius:10px; border:0; background:rgba(255,255,255,.8); color:var(--ink); cursor:pointer; box-shadow:inset 0 0 0 1px var(--rule), 0 1px 2px rgba(0,0,0,.05); }
+  button:hover { background:#fff; } button.primary { background:var(--ink); color:#fff; box-shadow:none; } button.primary:hover { background:#000; }
+  input, select, textarea { font:inherit; font-size:14.5px; padding:8px 11px; border:0; border-radius:10px; background:rgba(255,255,255,.85); color:var(--ink); box-shadow:inset 0 0 0 1px var(--rule); }
+  input:focus, select:focus, textarea:focus { outline:none; box-shadow:inset 0 0 0 1.5px var(--ink2); }
+  textarea { width:100%; min-height:64px; }
+
+  /* ---- people ---- */
+  .people { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; }
+  .person { background:var(--glass2); border-radius:14px; padding:10px 12px; display:flex; gap:12px; cursor:pointer; align-items:center; box-shadow:inset 0 0 0 1px var(--edge); }
+  .person:hover { background:#fff; }
+  .person .nm { font-weight:500; font-size:14.5px; } .person .rm { font-size:12.5px; color:var(--mute); }
+  .av { flex:none; border-radius:50%; object-fit:cover; display:inline-flex; align-items:center; justify-content:center; font-weight:500; color:var(--ink2); background:rgba(255,255,255,.8); box-shadow:inset 0 0 0 1px var(--rule); }
+  .dots { display:flex; gap:4px; margin-top:5px; } .dots i { width:7px; height:7px; border-radius:50%; background:var(--none); display:inline-block; }
+  .dots i.green, .dots i.blue { background:var(--good); } .dots i.orange, .dots i.amber, .dots i.yellow { background:var(--watch); } .dots i.red { background:var(--urgent); }
+  .sq { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; }
+  .sq div { background:var(--glass2); border-radius:14px; padding:13px 15px; font-size:13.5px; color:var(--ink2); box-shadow:inset 0 0 0 1px var(--edge); }
+  .sq div b { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:500; color:var(--ink); margin-bottom:3px; }
+  .sq div b::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--c,var(--none)); }
+  .sq .green, .sq .blue { --c:var(--good); } .sq .orange, .sq .amber, .sq .yellow { --c:var(--watch); } .sq .red { --c:var(--urgent); }
+  .bar { height:6px; background:rgba(20,22,26,.08); border-radius:3px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--ink2); }
+
+  /* ---- states ---- */
+  .empty { color:var(--ink2); padding:20px 0; } .loading { color:var(--mute); padding:50px 0; }
+  .msg { color:var(--urgent); margin-top:10px; font-size:13.5px; min-height:20px; }
+  .note { background:rgba(255,255,255,.5); border-radius:14px; padding:12px 16px; font-size:14px; color:var(--ink2); margin:14px 0; box-shadow:inset 0 0 0 1px var(--edge); }
+  .signin { max-width:390px; margin:14vh auto 0; border-radius:22px; padding:32px; background:var(--glass); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); box-shadow:var(--lift), inset 0 0 0 1px var(--edge); }
+  .signin .logo { height:40px; display:block; margin:0 0 22px; mix-blend-mode:multiply; } .signin h1 { font-size:26px; }
+  .signin input { width:100%; margin:12px 0 8px; padding:11px 13px; } .signin button { width:100%; padding:11px; }
+  body.out main { margin-left:0; padding:14px; } body.out .pagewrap { background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+
+  /* ---- charts (resident trends only) ---- */
+  .chart { width:100%; display:block; } .chart text { font-family:var(--text); fill:var(--mute); font-size:12px; } .chart .lbl { fill:var(--ink); }
+  .legend { display:flex; gap:16px; font-size:13px; color:var(--ink2); margin:0 0 10px; } .legend i { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; }
+  #tip { position:fixed; pointer-events:none; background:var(--dark); color:#fff; font-size:12.5px; padding:6px 10px; border-radius:8px; display:none; z-index:30; max-width:280px; }
+
+  /* ---- audit report ---- */
+  .rep h2 { font-size:17px; margin-top:38px; } .rep h3 { font-size:14.5px; font-weight:600; margin:22px 0 8px; }
+  .rep table td:first-child { width:30%; } .rep .theme { font-size:11.5px; color:var(--mute); white-space:nowrap; } .rep td select { width:auto; max-width:140px; padding:5px 8px; font-size:13px; } .qbar { background:var(--glass2); backdrop-filter:var(--blur); -webkit-backdrop-filter:var(--blur); padding:10px; border-radius:14px; box-shadow:var(--lift); margin:6px 0 14px; } details.answered { margin:8px 0 14px; } details.answered > summary { cursor:pointer; font-weight:500; padding:8px 2px; } .qcard textarea { width:100%; min-height:44px; margin-top:8px; } .tick { display:flex; gap:6px; align-items:center; margin-top:6px; font-size:13px; color:var(--mute); } .tick input { width:auto; } .clar a { display:flex; justify-content:space-between; align-items:center; padding:7px 2px; border-bottom:1px solid rgba(0,0,0,.05); } .clar a:last-child { border-bottom:0; } html { background:#d9dadc; }
+  .rep .scope { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
+  .rep .scope div { background:rgba(255,255,255,.5); border-radius:12px; padding:10px 12px; font-size:13px; color:var(--ink2); box-shadow:inset 0 0 0 1px var(--edge); }
+  .rep .scope b { display:block; font-size:20px; font-weight:400; color:var(--ink); }
+  .rep .email { white-space:pre-wrap; font-size:14px; }
+  .rep .jump { position:sticky; top:0; z-index:2; }
+  .cards3 { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; margin-top:20px; }
+  .hcard { display:flex; flex-direction:column; } .hcard.click { cursor:pointer; } .hcard.click:hover { background:rgba(255,255,255,.9); }
+  .hcard .hc-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; } .hcard .hc-top b { font-weight:500; font-size:15.5px; }
+  .hcard .actions { flex-wrap:nowrap; } .hcard .actions button, .hcard .btn { padding:6px 12px; font-size:13px; white-space:nowrap; }
+  .hcard .big { font-size:30px; font-weight:300; letter-spacing:-.02em; margin-bottom:8px; } .hcard .big span { font-size:13.5px; color:var(--mute); letter-spacing:0; margin-left:6px; }
+  .rep .dl { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 4px; } .btn { display:inline-block; font-size:14px; font-weight:500; padding:8px 16px; border-radius:10px; background:rgba(255,255,255,.85); color:var(--ink); box-shadow:inset 0 0 0 1px var(--rule); }
+  .btn.primary, .rep .dl button.primary { background:var(--ink); color:#fff; box-shadow:none; } .btn:hover { text-decoration:none; background:#fff; } .btn.primary:hover { background:#000; }
+  .rep .step { display:flex; align-items:center; gap:10px; padding:5px 0; color:var(--mute); font-size:14px; } .rep .step.on { color:var(--ink); }
+  .rep .step i { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-size:12px; box-shadow:inset 0 0 0 1.5px var(--faint); } .rep .step.on i { background:var(--ink); color:#fff; box-shadow:none; }
+
+  @media (max-width:980px) {
+    .rail { position:static; inset:auto; width:auto; margin:10px; flex-direction:column; }
+    .ico { width:auto; flex-direction:row; padding:6px 10px; } .ico a { width:auto; padding:6px 8px; } .ico a span { display:none; } .ico .mark { margin:0 8px 0 0; } .ico .sp { display:none; }
+    .col { max-height:none; } .col nav { display:flex; flex-wrap:nowrap; overflow-x:auto; gap:4px; } .col nav .grp { display:none; } .col nav a { white-space:nowrap; flex:none; }
+    .col .who, .col .brand { display:none; }
+    main { margin-left:0; padding:0 10px 30px; } .pagewrap { padding:20px 16px 40px; }
+    .g2, .g3 { grid-template-columns:1fr; } table { display:block; overflow-x:auto; } .hide-sm { display:none; }
+    .tiles { grid-template-columns:1fr 1fr; } .alert .detail { padding-left:34px; } .alert .quick { display:none; }
+  }
+  @media print { .rail, .side, .noprint, .tabs, .crumbs { display:none !important; } main { margin:0; padding:0; } .pagewrap { background:#fff; box-shadow:none; } body { background:#fff; } table { font-size:11px; } }
+</style>
+</head>
+<body>
+<aside id="top" class="rail" style="display:none">
+  <div class="ico noprint"><span class="mark" onclick="nav('#/')">N</span>
+    <a id="i_home" onclick="nav('#/')"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Today</span></a>
+    <a id="i_audits" onclick="nav('#/audits')"><svg viewBox="0 0 24 24"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 13l2 2 4-4"/></svg><span>Audits</span></a>
+    <a id="i_forms" onclick="nav('#/forms')"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Forms</span></a>
+    <a id="i_res" onclick="nav('#/residents')"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0"/></svg><span>Residents</span></a>
+    <a id="i_people" onclick="nav('#/managers')"><svg viewBox="0 0 24 24"><path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M21 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8"/></svg><span>Managers</span></a>
+    <span class="sp"></span>
+    <a title="Sign out" onclick="doSignOut()"><svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg><span>Sign out</span></a></div>
+  <div class="col">
+    <div class="brand"><img src="https://www.newbloom.co.uk/fluidcms/files/images/newbloom-logo.png" alt="Newbloom Healthcare" onclick="nav('#/')"></div>
+    <div class="search noprint"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
+    <nav id="mainnav"></nav>
+    <div class="who noprint"><span class="nm" id="who"></span><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a onclick="nav('#/password')">Password</a><a onclick="doSignOut()">Sign out</a></div>
+  </div>
+</aside>
+<main><div class="pagewrap"><div id="app"><div class="loading">Loading…</div></div></div></main>
+<div id="tip"></div>
+<script>
+// ======================================================================
+// Talking to the server: google.script.run inside Google, or the "rpc" route when hosted elsewhere (no blue bar).
+// ======================================================================
+var API_URL = 'https://script.google.com/macros/s/AKfycbzm9V4i5yInDziVv3renSiTT6qmgvAWReISjl3q8z-besIc9sFXKFIXGc_oWkzGOTM/exec';
+var RESET = '<?= reset ?>'; if (/^<\?/.test(RESET)) RESET = (location.search.match(/[?&]reset=([a-f0-9]{64})/) || ['', ''])[1];
+var TOKEN = null, ME = null, HOMES = [], BR = {}, AV = {}, ROUTE = [];
+function store(k, v){ try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+function load(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
+function $(id){ return document.getElementById(id); }
+// Fast reopen: the last answer is kept for this browser tab only (sessionStorage, cleared on sign-out and when the tab closes)
+// and shown straight away while a fresh copy loads in the background.
+function sget(k){ try { var v=sessionStorage.getItem('nb:'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
+function sput(k,v){ try { sessionStorage.setItem('nb:'+k, JSON.stringify(v)); } catch(e){ try{ sessionStorage.clear(); }catch(e2){} } }
+function sclear(){ try { Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function rawCall(fn, args){
+  if (window.google && google.script && google.script.run) return new Promise(function(res,rej){
+    var r=google.script.run.withSuccessHandler(res).withFailureHandler(rej);
+    if (typeof r[fn] !== 'function') { rej(new Error('The app is updating. Please reload the page in a minute.')); return; }
+    r[fn].apply(r,args); });
+  return fetch(API_URL, { method:'POST', body: JSON.stringify({ rpc: fn, args: args }), headers: { 'Content-Type':'text/plain;charset=utf-8' } })
+    .then(function(r){ return r.json(); }).then(function(j){ if (!j.ok) throw new Error(j.error || 'Something went wrong'); return j.result; });
+}
+function call(fn){ var args=[TOKEN].concat([].slice.call(arguments,1)); return rawCall(fn, args).catch(function(e){ if(/Not signed in/i.test(e&&e.message)) { signedOut(); } throw e; }); }
+function toast(t){ var d=document.createElement('div'); d.textContent=t; d.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:5px;font-size:14px;z-index:30'; document.body.appendChild(d); setTimeout(function(){d.remove();},3500); }
+function fail(e){ $('app').innerHTML='<p class="empty">Something went wrong: '+esc(e && e.message || e)+' <a onclick="route()">Try again</a></p>'; }
+function loading(){ $('app').innerHTML='<div class="loading">Loading…</div>'; }
+
+// tooltips for charts and badges
+document.addEventListener('mouseover', function(e){ var t=e.target.closest && e.target.closest('[data-tip]'); var tip=$('tip'); if(!t){ tip.style.display='none'; return; } tip.textContent=t.getAttribute('data-tip'); tip.style.display='block'; });
+document.addEventListener('mousemove', function(e){ var tip=$('tip'); if(tip.style.display==='block'){ tip.style.left=Math.min(e.clientX+14, innerWidth-270)+'px'; tip.style.top=(e.clientY+14)+'px'; } });
+
+// ======================================================================
+// Sign in (account-based, not device-based)
+// ======================================================================
+var LOGO='https://www.newbloom.co.uk/fluidcms/files/images/newbloom-logo.png';
+function showSignIn(msg){
+  $('top').style.display='none'; document.body.classList.add('out');
+  $('app').innerHTML='<div class="signin"><img class="logo" src="'+LOGO+'" alt="Newbloom Healthcare"><h1>Care dashboard</h1>'+
+    '<div class="sub">Sign in with your work email and password. First time here? Use "Forgot your password?" to set one.</div>'+
+    '<input id="em" type="email" autocomplete="username" placeholder="Work email" onkeydown="if(event.key===\'Enter\')$(\'pw\').focus()">'+
+    '<input id="pw" type="password" autocomplete="current-password" placeholder="Password" style="margin-top:0" onkeydown="if(event.key===\'Enter\')doSignIn()">'+
+    '<button class="primary" onclick="doSignIn()">Sign in</button>'+
+    '<p class="sub" style="margin-top:14px"><a onclick="showForgot()">Forgot your password?</a></p>'+
+    '<div class="msg" id="msg">'+esc(msg||'')+'</div></div>';
+  setTimeout(function(){ $('em') && $('em').focus(); }, 50);
+}
+function showForgot(){
+  $('app').innerHTML='<div class="signin"><img class="logo" src="'+LOGO+'" alt="Newbloom Healthcare"><h1>Reset your password</h1>'+
+    '<div class="sub">Enter your work email. We\'ll email you a link to choose a new password.</div>'+
+    '<input id="fe" type="email" autocomplete="username" placeholder="Work email" onkeydown="if(event.key===\'Enter\')sendReset()">'+
+    '<button class="primary" onclick="sendReset()">Email me a link</button>'+
+    '<p class="sub" style="margin-top:14px"><a onclick="showSignIn()">Back to sign in</a></p><div class="msg" id="msg"></div></div>';
+}
+function sendReset(){
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($('fe').value.trim())){ $('msg').textContent='Enter your work email.'; return; }
+  $('msg').textContent='Sending…';
+  rawCall('requestPasswordReset',[$('fe').value]).then(function(){ $('msg').style.color='var(--accent)'; $('msg').textContent='If that email has an account, a reset link is on its way. Check your inbox.'; })
+    .catch(function(e){ $('msg').textContent=e.message; });
+}
+function showReset(){
+  $('top').style.display='none'; document.body.classList.add('out');
+  $('app').innerHTML='<div class="signin"><img class="logo" src="'+LOGO+'" alt="Newbloom Healthcare"><h1>Choose a new password</h1>'+
+    '<div class="sub">At least 8 characters.</div>'+
+    '<input id="n1" type="password" autocomplete="new-password" placeholder="New password">'+
+    '<input id="n2" type="password" autocomplete="new-password" placeholder="Type it again" style="margin-top:0" onkeydown="if(event.key===\'Enter\')doReset()">'+
+    '<button class="primary" onclick="doReset()">Save new password</button><div class="msg" id="msg"></div></div>';
+}
+function doReset(){
+  if($('n1').value.length<8){ $('msg').textContent='Please use at least 8 characters.'; return; }
+  if($('n1').value!==$('n2').value){ $('msg').textContent='The two passwords don\'t match.'; return; }
+  rawCall('resetPassword',[RESET, $('n1').value]).then(function(r){
+    if(!r.ok){ $('msg').textContent=r.error; return; }
+    RESET=''; try{ history.replaceState(null,'',location.pathname); }catch(e){} showSignIn('Password changed. Sign in with your new password.');
+  }).catch(function(e){ $('msg').textContent=e.message; });
+}
+function doSignIn(){
+  if(!$('em').value.trim() || !$('pw').value){ $('msg').textContent='Enter your work email and password.'; return; }
+  $('msg').textContent='Signing in…';
+  rawCall('signIn',[$('em').value, $('pw').value]).then(function(r){
+    if(!r.ok){ $('msg').textContent=r.error; return; }
+    TOKEN=r.token; store('nb_token', TOKEN); start();
+  }).catch(function(e){ $('msg').textContent=e.message; });
+}
+function doSignOut(){ rawCall('signOut',[TOKEN]).finally(function(){ signedOut(); }); }
+function signedOut(){ TOKEN=null; ME=null; BR={}; AV={}; sclear(); store('nb_token', null); try{ history.replaceState(null,'',location.pathname+location.search.replace(/[?&]reset=[a-f0-9]+/,'')); }catch(e){} showSignIn(); }
+var GROUP_P=null;
+function start(){
+  loading();
+  if (!location.hash || location.hash==='#/' ) GROUP_P=call('getGroup').then(function(d){ sput('group',d); return d; }).catch(function(){ return null; });
+  rawCall('whoAmI',[TOKEN]).then(function(r){
+    if(!r.ok) return signedOut();
+    ME=r.user; HOMES=r.homes;
+    $('top').style.display='flex'; document.body.classList.remove('out'); $('who').textContent=ME.name;
+    $('mgrLink').style.display = ME.role==='admin' ? '' : 'none';
+    route();
+  }).catch(function(){ signedOut(); });
+}
+
+// ======================================================================
+// Routes: #/  ·  #/branch/<id>/<section>  ·  #/resident/<id>/<tab>  ·  #/audit/<id>  ·  #/managers  ·  #/password
+// ======================================================================
+function nav(h){ if (location.hash===h) route(); else location.hash=h; }
+window.addEventListener('hashchange', function(){ if (TOKEN && ME) route(); });
+function navBar(active){
+  // Side column: what needs doing first, then the branches, then the lists. Counts come from the last overview load.
+  var G=sget('group'), K={}, T={urgent:0,action:0,watch:0}; if (G) G.homes.forEach(function(h){ K[h.home_id]=h.kpi; T.urgent+=+h.kpi.urgent||0; T.action+=+h.kpi.action||0; T.watch+=+h.kpi.watch||0; });
+  var cur=ROUTE[0]==='branch'?ROUTE[1]:'', L=ROUTE[0]==='list'?ROUTE[1]:'';
+  var a=function(on, go, label, dot, count){ return '<a class="'+(on?'on':'')+'" onclick="nav(\''+go+'\')">'+(dot?'<i class="'+dot+'"></i>':'')+'<span>'+label+'</span>'+(count!==undefined&&count!==''?'<span class="pips"><span class="pip'+(dot==='u'&&count?' u':'')+'">'+count+'</span></span>':'')+'</a>'; };
+  var h='';
+  if (ME.role==='admin' || HOMES.length>1){
+    h+='<div class="grp">To do</div>'+a(active==='group','#/','Today')+a(L==='urgent','#/list/urgent','Urgent','u',G?T.urgent:'')+a(L==='action','#/list/action','Action required','a',G?T.action:'')+a(L==='watch','#/list/watch','Monitor','w',G?T.watch:'')+a(L==='overdue','#/list/overdue','Overdue','o');
+  }
+  h+='<div class="grp">Branches</div>'+HOMES.map(function(x){ var k=K[x.home_id]||{};
+    return a(cur===x.home_id,'#/branch/'+x.home_id+'/overview',esc(x.name),'',(k.urgent||0)+(k.action||0)||''); }).join('');
+
+  $('mainnav').innerHTML=h;
+  ['i_home','i_audits','i_forms','i_res','i_people'].forEach(function(i){ var el=$(i); if(el) el.classList.remove('on'); });
+  var on={group:'i_home'}[active]||{audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
+  if ($('i_people')) $('i_people').style.display = ME.role==='admin' ? '' : 'none';
+}
+function closeMenus(){}
+function route(){
+  hideSearch();
+  ROUTE=(location.hash.replace(/^#\/?/,'')||'').split('/').filter(Boolean).map(function(x){ try{ return decodeURIComponent(x); }catch(e){ return x; } });
+  var v=ROUTE[0]||'';
+  if (!v) { if (ME.role!=='admin' && HOMES.length===1) return nav('#/branch/'+HOMES[0].home_id+'/overview'); navBar('group'); return groupView(); }
+  navBar(v==='branch'?'branch':'');
+  if (v==='branch') return branchView(ROUTE[1], ROUTE[2]||'overview', ROUTE[3]);
+  if (v==='resident') return residentView(ROUTE[1], ROUTE[2]||'today');
+  if (v==='audit') return auditView(ROUTE[1]);
+  if (v==='careplan') return carePlanView(ROUTE[1]);
+  if (v==='audits') return ROUTE[1] ? homeAuditView(ROUTE[1]) : auditsHub();
+  if (v==='forms') return formsHub();
+  if (v==='residents') return residentsHub();
+  if (v==='list') return listView(ROUTE[1]);
+  if (v==='managers') return managersView();
+  if (v==='password') return passwordView();
+  nav('#/');
+}
+
+// ======================================================================
+// Small building blocks: badges, avatars, tiles, charts
+// ======================================================================
+var LV={urgent:'Urgent', action:'Action required', watch:'Monitor'};
+function badge(level, text){ return '<span class="badge b-'+level+'"><i></i>'+esc(text||LV[level]||level)+'</span>'; }
+function pcsBadge(s){ if(!s) return ''; if(/Confirmed|Verified/.test(s)) return badge('good',s); if(/Still showing|Not yet updated/.test(s)) return badge('urgent',s); return badge('grey',s); }
+function initials(name){ return String(name||'?').replace(/\(.*?\)/g,'').split(/\s+/).filter(Boolean).map(function(p){return p[0];}).slice(0,2).join('').toUpperCase(); }
+function avatar(rid, name, size){ size=size||44; var src=AV[rid];
+  return src ? '<img class="av" src="'+src+'" style="width:'+size+'px;height:'+size+'px" alt="">' :
+    '<span class="av" style="width:'+size+'px;height:'+size+'px;font-size:'+Math.round(size/2.8)+'px">'+esc(initials(name))+'</span>'; }
+function tile(v, label, sub, opts){ opts=opts||{}; return '<div class="tile'+(opts.go?' click':'')+'"'+(opts.go?' onclick="nav(\''+opts.go+'\')"':'')+(opts.tip?' data-tip="'+esc(opts.tip)+'"':'')+'>'+
+  '<div class="v num"'+(opts.colour?' style="color:'+opts.colour+'"':'')+'>'+(v===null||v===undefined||v===''?'–':v)+'</div><div class="l">'+esc(label)+'</div>'+(sub?'<div class="s">'+esc(sub)+'</div>':'')+'</div>'; }
+function pct(a,b){ return b ? Math.round(100*a/b) : null; }
+function legend(items){ return '<div class="legend">'+items.map(function(i){ return '<span'+(i[2]?' style="cursor:pointer" onclick="'+i[2]+'"':'')+'><i style="background:'+i[1]+'"></i>'+esc(i[0])+'</span>'; }).join('')+'</div>'; }
+
+// Horizontal stacked bars (one row per branch). Thin bars, rounded ends, total at the tip, hover tooltips.
+// Charts are drawn at the width they'll show at, so text stays 12px.
+function cw(kind){ var main=innerWidth<980 ? Math.max(300, innerWidth-72) : Math.min(innerWidth-354-14-84, 1080);
+  return Math.round({half:(main-18)/2-42, full:main-42, bhalf:(main-18)/2-42, bfull:main-42}[kind]||main-42); }
+function hStack(rows, keys, colours, names, onclick, W){
+  W=W||680; var L=Math.min(150, Math.round(W*0.3)), R=40, rowH=34, H=rows.length*rowH+6, max=Math.max(1, Math.max.apply(null, rows.map(function(r){ return keys.reduce(function(s,k){return s+(r.v[k]||0);},0); })));
+  var sc=(W-L-R)/max, s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">';
+  rows.forEach(function(r,i){
+    var y=i*rowH+8, x=L, tot=0;
+    s+='<text class="lbl" x="'+(L-10)+'" y="'+(y+13)+'" text-anchor="end"'+(onclick?' style="cursor:pointer" onclick="'+onclick(r)+'"':'')+'>'+esc(r.label)+'</text>';
+    s+='<rect x="'+L+'" y="'+(y+2)+'" width="'+(W-L-R)+'" height="16" fill="#e6e9e3" rx="4"/>';
+    keys.forEach(function(k,j){ var v=r.v[k]||0; if(!v) return; var w=Math.max(3, v*sc-2);
+      s+='<rect x="'+x+'" y="'+(y+2)+'" width="'+w+'" height="16" rx="4" fill="'+colours[j]+'" data-tip="'+esc(r.label+': '+v+' '+names[j].toLowerCase())+'"'+(onclick?' style="cursor:pointer" onclick="'+onclick(r,k)+'"':'')+'/>';
+      x+=v*sc; tot+=v; });
+    s+='<text x="'+(x+6)+'" y="'+(y+14)+'" class="lbl'+(r.note?'':' num')+'"'+(r.note?' fill="#8a8a8a"':'')+'>'+(r.note?esc(r.note):tot)+'</text>';
+  });
+  return s+'</svg>';
+}
+// Horizontal single-series percentage bars.
+function hPct(rows, onclick, W){
+  W=W||680; var L=Math.min(150, Math.round(W*0.3)), R=60, rowH=30, H=rows.length*rowH+6, s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">';
+  rows.forEach(function(r,i){ var y=i*rowH+6, w=r.v===null?0:Math.max(3,(W-L-R)*r.v/100);
+    s+='<text class="lbl" x="'+(L-10)+'" y="'+(y+13)+'" text-anchor="end">'+esc(r.label)+'</text><rect x="'+L+'" y="'+(y+2)+'" width="'+(W-L-R)+'" height="14" fill="#e6e9e3" rx="4"/>';
+    if (r.v!==null) s+='<rect x="'+L+'" y="'+(y+2)+'" width="'+w+'" height="14" rx="4" fill="#1f2a24" data-tip="'+esc(r.tip||(r.label+': '+r.v+'%'))+'"'+(onclick?' style="cursor:pointer" onclick="'+onclick(r)+'"':'')+'/>';
+    s+='<text x="'+(r.v===null?L+6:L+w+6)+'" y="'+(y+13)+'" class="lbl num">'+(r.v===null?'no data yet':r.v+'%')+'</text>'; });
+  return s+'</svg>';
+}
+// Columns over days (stacked by keys), for trends. One axis, hairline grid.
+function vStack(points, keys, colours, names, H, W, onclick){
+  H=H||200; W=W||680; var L=36, B=24, T=10, n=points.length, max=Math.max(1, Math.max.apply(null, points.map(function(p){ return keys.reduce(function(s,k){return s+(p[k]||0);},0); })));
+  var step=Math.max(1, Math.ceil(max/4)), top=step*4, bw=Math.min(24, (W-L-10)/n-4), sc=(H-B-T)/top, s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">';
+  for (var g=0; g<=4; g++){ var gy=H-B-g*step*sc; s+='<line x1="'+L+'" x2="'+W+'" y1="'+gy+'" y2="'+gy+'" stroke="'+(g?'#e7e7e7':'#c2c2c2')+'"/><text x="'+(L-6)+'" y="'+(gy+4)+'" text-anchor="end" class="num">'+(g*step)+'</text>'; }
+  points.forEach(function(p,i){ var cx=L+10+i*((W-L-10)/n), y=H-B;
+    keys.forEach(function(k,j){ var v=p[k]||0; if(!v) return; var h=v*sc; y-=h; s+='<rect x="'+cx+'" y="'+(y+1)+'" width="'+bw+'" height="'+Math.max(2,h-2)+'" rx="3" fill="'+colours[j]+'" data-tip="'+esc(p.date+': '+v+' '+names[j].toLowerCase()+(onclick?' – click to see them':''))+'"'+(onclick?' style="cursor:pointer" onclick="'+onclick(k)+'"':'')+'/>'; });
+    if (i%Math.max(1,Math.ceil(n*56/(W-L)))===0) s+='<text x="'+(cx+bw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+esc(p.date)+'</text>'; });
+  return s+'</svg>';
+}
+// Fluid drunk per day against the person's own target (a thin target line).
+function fluidChart(hist, W){
+  var pts=hist.filter(function(h){ return h.drunk!==null; }); if(!pts.length) return '<p class="empty">No fluid figures yet.</p>';
+  W=W||680; var H=220, L=44, B=24, T=12, n=pts.length, max=Math.max.apply(null, pts.map(function(p){ return Math.max(p.drunk, p.target||0); }));
+  var step=Math.ceil(max/4/250)*250, top=step*4, sc=(H-B-T)/top, bw=Math.min(24,(W-L-10)/n-6), s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">';
+  for (var g=0; g<=4; g++){ var gy=H-B-g*step*sc; s+='<line x1="'+L+'" x2="'+W+'" y1="'+gy+'" y2="'+gy+'" stroke="'+(g?'#e7e7e7':'#c2c2c2')+'"/><text x="'+(L-6)+'" y="'+(gy+4)+'" text-anchor="end" class="num">'+(g*step)+'</text>'; }
+  pts.forEach(function(p,i){ var cx=L+10+i*((W-L-10)/n), h=p.drunk*sc, low=p.target && p.drunk<p.target;
+    s+='<rect x="'+cx+'" y="'+(H-B-h)+'" width="'+bw+'" height="'+Math.max(2,h)+'" rx="4" fill="'+(low?'#c06a24':'#1f2a24')+'" data-tip="'+esc(p.date+': drank '+p.drunk+' ml'+(p.target?' of '+p.target+' ml target':''))+'"/>';
+    if (p.target) s+='<line x1="'+(cx-3)+'" x2="'+(cx+bw+3)+'" y1="'+(H-B-p.target*sc)+'" y2="'+(H-B-p.target*sc)+'" stroke="#2b2b2b" stroke-width="2"/>';
+    if (n<=14 || i%Math.ceil(n/10)===0) s+='<text x="'+(cx+bw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+esc(p.short)+'</text>'; });
+  return legend([['Drank (ml)','#1f2a24'],['Below target','#c06a24'],['Target','#1d2420']])+s+'</svg>';
+}
+
+// ======================================================================
+// Group overview
+// ======================================================================
+function groupView(){
+  var cached=sget('group'), shown=null;
+  if (cached) { renderGroup(cached); shown=JSON.stringify(cached); } else loading();
+  var p=GROUP_P || call('getGroup'); GROUP_P=null;
+  p.then(function(d){ if(!d) return call('getGroup'); return d; }).then(function(d){
+    sput('group', d);
+    if ((ROUTE[0]||'')!=='' ) return;
+    navBar('group');
+    if (JSON.stringify(d)!==shown) renderGroup(d);
+  }).catch(function(e){ if(!cached) fail(e); });
+}
+function greeting(){ var h=new Date().getHours(); return h<12?'Good morning':h<18?'Good afternoon':'Good evening'; }
+function renderGroup(d){
+  var H=d.homes, sum=function(k){ return H.reduce(function(s,h){ return s+(Number(h.kpi[k])||0); },0); };
+  var h='<h1>'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div>';
+  h+='<div class="tiles">'+tile(sum('urgent'),'Urgent','',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+tile(sum('action'),'Action required','',{go:'#/list/action'})+
+    tile(sum('overdue_alerts'),'Overdue','',{go:'#/list/overdue'})+tile(sum('reviews_overdue'),'Reviews overdue','',{go:'#/list/reviews'})+'</div>';
+  h+='<h2>To do</h2><div class="chips" id="tdf"></div><div id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div>';
+  h+='<h2>Branches</h2><table><tr><th>Branch</th><th>Open</th><th class="right hide-sm">Reviews overdue</th><th class="hide-sm">Last PCS read</th></tr>'+
+    H.map(function(x){ var k=x.kpi; return '<tr class="click" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><td><b style="font-weight:500">'+esc(x.name)+'</b><div class="sub">'+k.residents+' residents'+(x.clar?' · '+x.clar+' with clarifications':'')+'</div></td><td>'+
+      (k.urgent?badge('urgent',k.urgent+' urgent')+' ':'')+(k.action?badge('action',k.action+' action')+' ':'')+(k.watch?badge('watch',k.watch+' watch'):'')+(!k.urgent&&!k.action&&!k.watch?'<span class="sub">'+(x.reviewed?'Nothing open':'Not reviewed yet')+'</span>':'')+'</td>'+
+      '<td class="right num hide-sm">'+k.reviews_overdue+'</td><td class="hide-sm">'+runText(x.run)+'</td></tr>'; }).join('')+'</table>';
+  h+='<p class="advisory">'+esc(d.advisory)+'</p>';
+  $('app').innerHTML=h;
+  Promise.all(HOMES.map(function(x){ return fetchBranch(x.home_id).catch(function(){ return null; }); })).then(function(all){
+    window.__TD=[]; all.filter(Boolean).forEach(function(b){ b.findings.forEach(function(f){ f.home_id=b.home.home_id; f.home=b.home.name; window.__TD.push(f); }); });
+    todoRender(window.__TDF||'now');
+  });
+}
+var RANK={urgent:0,action:1,watch:2};
+function todoRender(f){
+  window.__TDF=f; var L=window.__TD||[]; if(!$('todo')) return;
+  var c=function(l){ return L.filter(function(x){ return l==='now'?x.level!=='watch':x.level===l; }).length; };
+  $('tdf').innerHTML=[['now','Urgent and action ('+c('now')+')'],['urgent','Urgent ('+c('urgent')+')'],['action','Action required ('+c('action')+')'],['watch','Monitor ('+c('watch')+')']].map(function(x){
+    return '<a class="'+(x[0]===f?'on':'')+'" onclick="todoRender(\''+x[0]+'\')">'+x[1]+'</a>'; }).join('');
+  var list=L.filter(function(x){ return f==='now'?x.level!=='watch':x.level===f; }).sort(function(a,b){ return (RANK[a.level]-RANK[b.level]) || (b.overdue_days-a.overdue_days) || String(a.home).localeCompare(b.home); });
+  var by={}; list.forEach(function(x){ (by[x.home]=by[x.home]||[]).push(x); });
+  $('todo').innerHTML=list.length?Object.keys(by).map(function(k){ return '<div class="todo-home"><a onclick="nav(\'#/branch/'+by[k][0].home_id+'/alerts\')">'+esc(k)+'</a> · '+by[k].length+'</div>'+by[k].map(function(a){ return alertHtml(a); }).join(''); }).join(''):'<p class="empty">No open items.</p>';
+}
+function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.status==='signed out'?badge('urgent','PCS session expired'):badge('action',p.status==='unknown'?'PCS connection not yet reported':'PCS connection inactive');
+  return '<span title="'+esc(p.text||'')+'">'+b+'</span>'+(p.status!=='unknown'?' <span class="sub">'+esc(p.at||'')+'</span>':''); }
+function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not read yet</span>';
+  var b=!r.fresh?badge('action','Sync overdue'):r.status==='signed out'?badge('action','PCS session expired'):r.status==='ok'?badge('good','Up to date'):badge('watch','Partial sync');
+  return '<span title="'+esc(r.detail||'')+'">'+b+'</span> <span class="sub">'+esc(r.when)+'</span>'; }
+
+// ======================================================================
+// Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
+// ======================================================================
+var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Clarifications'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily forms'],['audits','Audits'],['handover','Handover sheet']];
+function fetchBranch(id, fresh){
+  var c=BR[id]; if (c && !fresh && Date.now()-c.t<90000) return Promise.resolve(c.d);
+  return call('getBranch', id).then(function(d){ BR[id]={d:d,t:Date.now()}; sput('br:'+id, d); loadAvatars(id); return d; });
+}
+// shows the last copy instantly (if any) and refreshes the page when the fresh copy differs
+function swrBranch(id, render){
+  var cached=(BR[id]&&BR[id].d)||sget('br:'+id), shown=cached?JSON.stringify(cached):null;
+  if (cached) { if(!AV.__loaded) restoreAvatars(id); render(cached); }
+  var fresh=!BR[id] || Date.now()-BR[id].t>=90000;
+  if (!fresh) return;
+  fetchBranch(id, true).then(function(d){ if (JSON.stringify(d)!==shown && ROUTE[1]===id) render(d); }).catch(function(e){ if(!cached) fail(e); });
+}
+function restoreAvatars(id){ var m=sget('av:'+id); if(m) Object.keys(m).forEach(function(k){ AV[k]=m[k]; }); }
+function loadAvatars(id){ call('getAvatars', id).then(function(m){ sput('av:'+id, m); var any=false; Object.keys(m).forEach(function(k){ if(AV[k]!==m[k]){ AV[k]=m[k]; any=true; } }); if(any && ROUTE[1]===id && /residents|overview|alerts|handover/.test(ROUTE[2]||'overview')) branchView(id, ROUTE[2]||'overview', ROUTE[3], true); }).catch(function(){}); }
+function branchView(id, sec, sub, quiet){
+  var render=function(d){
+    var nq=0; Object.keys(d.questions||{}).forEach(function(x){ nq+=d.questions[x]; });
+    var k=d.kpi, counts={alerts:d.findings.length, questions:nq, residents:k.residents, reviews:k.reviews_overdue+k.reviews_due, registers:d.registers.length+k.in_hospital, audits:d.audits.length};
+    var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+esc(d.home.name)+'</div>'+
+      '<h1>'+esc(d.home.name)+'</h1><div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
+    h+='<div class="layout"><div class="side noprint">'+SECTIONS.map(function(s){ return '<a class="'+(s[0]===sec?'on':'')+'" onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]!==undefined?'<span class="c">'+counts[s[0]]+'</span>':'')+'</a>'; }).join('')+'</div><div id="sec">';
+    var f={overview:bOverview, alerts:bAlerts, questions:bQuestions, residents:bResidents, reviews:bReviews, registers:bRegisters, forms:bForms, audits:bAudits, handover:bHandover}[sec]||bOverview;
+    h+=f(d, sub)+'</div></div><p class="advisory">'+esc(d.advisory)+'</p>';
+    $('app').innerHTML=h;
+  };
+  if (quiet) return fetchBranch(id).then(render).catch(function(){});
+  if (!(BR[id]&&BR[id].d) && !sget('br:'+id)) loading();
+  swrBranch(id, render);
+}
+function bOverview(d){
+  var k=d.kpi, id=d.home.home_id;
+  var h='<div class="tiles" style="margin-top:0">'+tile(k.urgent,'Urgent','',{colour:k.urgent?'var(--urgent)':'',go:'#/branch/'+id+'/alerts/urgent'})+tile(k.action,'Action required','',{go:'#/branch/'+id+'/alerts/action'})+
+    tile(k.reviews_overdue,'Reviews overdue','',{go:'#/branch/'+id+'/reviews'})+tile(k.missed_mustdo,'Missed essential tasks','yesterday',{go:'#/branch/'+id+'/forms'})+tile(k.fluid_total?pct(k.fluid_met,k.fluid_total)+'%':'–','Fluid target met',k.fluid_met+' of '+k.fluid_total,{go:'#/branch/'+id+'/residents/fluids'})+'</div>';
+  var list=d.findings.slice().sort(function(a,b){ return (RANK[a.level]-RANK[b.level]) || (b.overdue_days-a.overdue_days); });
+  h+='<h2>To do</h2>'+(list.length?list.map(function(a){ return alertHtml(a); }).join(''):'<div class="card sub">Nothing open for this branch.</div>');
+  var q=d.questions||{}, qr=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
+  if (qr.length) h+='<h2>Clarifications <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+'</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
+    return '<a onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><span>'+esc(r.name)+' <span class="sub">Room '+esc(r.room)+'</span></span><span class="pip">'+q[r.resident_id]+'</span></a>'; }).join('')+(qr.length>6?'<a onclick="nav(\'#/branch/'+id+'/questions\')" class="sub">All '+qr.length+' ›</a>':'')+'</div>';
+  var ch=d.residents.filter(function(r){ return r.changes && r.changes!=='first capture'; });
+  if (ch.length) h+='<h2>Changes since last PCS sync</h2><table>'+ch.slice(0,15).map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.changes)+'</td></tr>'; }).join('')+'</table>';
+  return h;
+}
+function bAlerts(d, sub){
+  var lvl=sub||'all', list=lvl==='closed'?d.closed:d.findings.filter(function(f){ return lvl==='all'||f.level===lvl; }), id=d.home.home_id;
+  var c=function(l){ return d.findings.filter(function(f){return f.level===l;}).length; };
+  var h='<div class="chips">'+[['all','All open ('+d.findings.length+')'],['urgent','Urgent ('+c('urgent')+')'],['action','Action required ('+c('action')+')'],['watch','Monitor ('+c('watch')+')'],['closed','Closed, last 14 days ('+d.closed.length+')']]
+    .map(function(x){ return '<a class="'+(x[0]===lvl?'on':'')+'" onclick="nav(\'#/branch/'+id+'/alerts/'+x[0]+'\')">'+x[1]+'</a>'; }).join('')+'</div>';
+  if (lvl==='closed') return h+(list.length?'<table><tr><th>Resident</th><th>Alert</th><th>Decision</th><th>PCS check</th></tr>'+list.map(function(f){ return '<tr'+(f.resident_id?' class="click" onclick="nav(\'#/resident/'+f.resident_id+'/alerts\')"':'')+'><td class="nw">'+esc(f.name||'Whole home')+'<div class="sub">'+(f.room?'Room '+esc(f.room):'')+'</div></td><td>'+esc(f.title)+'</td><td>'+esc(f.status)+'<div class="sub">'+esc(f.status_by||'')+' · '+esc(f.status_on)+(f.status_note?' · '+esc(f.status_note):'')+'</div></td><td>'+pcsBadge(f.pcs_check)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Nothing closed in the last 14 days.</p>');
+  h+=list.length?list.map(function(a){ return alertHtml(a); }).join(''):'<p class="empty">No open alerts here.</p>';
+  h+='<details class="note"><summary>What counts as urgent</summary>'+Object.keys(d.urgent_rules).map(function(k){ return esc(d.urgent_rules[k]); }).join('; ')+'.</details>';
+  return h;
+}
+var PCS='https://care.personcentredsoftware.com';
+function pcsPage(a, homeId){
+  var t=(a.kind+' '+a.title).toLowerCase(), r=a.resident_id;
+  if (!r) return { url: PCS+'/MCM/LocationReports/OccupancyReport/'+homeId, label:'View in PCS' };
+  if (/incident|fall|accident|sign(ed)? off/.test(t)) return { url: PCS+'/MCM/ProcessReports/IncidentReport/'+homeId+'?cid='+homeId, label:'View incidents in PCS' };
+  if (/wound|skin tear|dressing/.test(t)) return { url: PCS+'/MCM/WoundCare/Index/'+r, label:'View body map in PCS' };
+  if (/care plan/.test(t)) return { url: PCS+'/MCM/CarePlan/Index/'+r, label:'View care plans in PCS' };
+  if (/must|assessment|waterlow|review/.test(t)) return { url: PCS+'/MCM/RiskAssessments/Index/'+r+'?filter=both&cid='+homeId, label:'View assessments in PCS' };
+  return { url: a.pcs_link || (PCS+'/Monitor/ServiceUser/Details/'+r), label:'View resident in PCS' };
+}
+function alertHtml(a, o){
+  o=o||{}; var homeId=a.home_id||ROUTE[1], p=pcsPage(a, homeId);
+  var who=a.resident_id ? avatar(a.resident_id, a.name, 34) : '<span class="av" style="width:34px;height:34px;font-size:12px">All</span>';
+  return '<div class="alert '+esc(a.level)+'" id="al_'+esc(a.finding_id)+'"><div class="line" onclick="this.parentNode.classList.toggle(\'open\')">'+who+
+    '<div class="t">'+esc(a.title)+'<div class="sub" style="font-weight:400">'+(o.home?esc(a.home)+' · ':'')+(a.resident_id?esc(a.name||a.initials)+' · Room '+esc(a.room):'Whole home')+'</div></div>'+
+    '<span class="hide-sm">'+badge(a.level)+'</span><button class="quick noprint" onclick="event.stopPropagation();decide(\''+esc(a.finding_id)+'\',\'done\')">Done</button><span class="m">'+(a.overdue_days?'<span style="color:#d92d20">'+a.overdue_days+'d overdue</span>':(+a.days_open?'open '+a.days_open+'d':'new today'))+'</span></div>'+
+    '<div class="detail"><p><b>Clinical rationale</b>'+esc(a.reason)+'</p><p><b>Evidence from PCS</b>'+esc(a.evidence)+'</p><p><b>Recommended action</b>'+esc(a.next_step)+'</p>'+
+    (a.record_in_pcs?'<p><b>PCS documentation</b>'+esc(a.record_in_pcs)+'</p>':'')+
+    '<p class="sub">'+(a.cqc?'CQC: '+esc(a.cqc)+' · ':'')+'Confidence: '+esc(a.confidence||'')+'</p>'+
+    '<div class="actions"><a class="noprint" href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' ↗</a>'+(a.resident_id?'<a onclick="nav(\'#/resident/'+a.resident_id+'/alerts\')">Resident page</a>':'')+'</div>'+
+    '<div class="actions noprint"><input id="note_'+esc(a.finding_id)+'" placeholder="Completion note (optional)" style="flex:1;min-width:200px">'+
+    '<button class="primary" onclick="decide(\''+esc(a.finding_id)+'\',\'done\')">Done</button><button onclick="decide(\''+esc(a.finding_id)+'\',\'not_needed\')">Not needed</button>'+
+    (a.resident_id?'<button onclick="decide(\''+esc(a.finding_id)+'\',\'normal\')" data-tip="Records this as the resident baseline so future reviews do not flag it">Set as baseline</button>':'')+'</div>'+
+    '<div class="sub" style="margin-top:6px">Completed items are verified against PCS at the next sync.</div></div></div>';
+}
+function decide(id, status){
+  var n=$('note_'+id); var note=n?n.value:'';
+  var el=$('al_'+id); if(el) el.style.opacity=.5;
+  call('setFindingStatus', id, status, note).then(function(r){
+    if(el) el.remove(); Object.keys(BR).forEach(function(k){ BR[k].t=0; });
+    toast(status==='done' ? 'Marked complete. Verifying in PCS.' : 'Saved');
+  }).catch(function(e){ if(el) el.style.opacity=1; toast(e.message); });
+}
+function resCard(r, extra){
+  return '<div class="person" onclick="nav(\'#/resident/'+r.resident_id+'\')">'+avatar(r.resident_id, r.name, 52)+'<div style="min-width:0"><div class="nm">'+esc(r.name)+'</div><div class="rm">Room '+esc(r.room)+(r.age?' · '+r.age:'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
+    '<div class="dots" data-tip="Assessments · Care plans · Medical · Fluids · MUST"><i class="'+r.a_state+'"></i><i class="'+r.c_state+'"></i><i class="'+r.m_state+'"></i><i class="'+(r.fluid_colour==='blue'?'green':r.fluid_colour)+'"></i><i class="'+(r.must_colour==='blue'?'green':r.must_colour)+'"></i></div>'+(extra||'')+'</div></div>';
+}
+function bResidents(d, sub){
+  var id=d.home.home_id, f=sub||'all', alertsBy={};
+  d.findings.forEach(function(x){ if(x.resident_id) (alertsBy[x.resident_id]=alertsBy[x.resident_id]||[]).push(x); });
+  var floors=[]; d.residents.forEach(function(r){ if(r.floor && floors.indexOf(r.floor)<0) floors.push(r.floor); });
+  var filt={ all:function(r){return r.status==='in residence';}, alerts:function(r){return alertsBy[r.resident_id];}, fluids:function(r){return r.fluid_pct!==null&&r.fluid_pct<100;},
+    must:function(r){return r.must_colour==='red';}, reviews:function(r){return r.a_state==='red'||r.c_state==='red';}, away:function(r){return r.status!=='in residence';} };
+  floors.forEach(function(fl){ filt[fl]=function(r){ return r.floor===fl && r.status==='in residence'; }; });
+  var list=d.residents.filter(filt[f]||filt.all);
+  if (f==='fluids') list.sort(function(a,b){ return a.fluid_pct-b.fluid_pct; });
+  var h='<div class="chips">'+[['all','Everyone'],['alerts','With alerts'],['fluids','Below fluid target'],['must','Nutrition risk'],['reviews','Reviews overdue'],['away','Absent / in hospital']].concat(floors.map(function(x){return [x,x];}))
+    .map(function(x){ return '<a class="'+(x[0]===f?'on':'')+'" onclick="nav(\'#/branch/'+id+'/residents/'+encodeURIComponent(x[0])+'\')">'+esc(x[1])+'</a>'; }).join('')+'</div>';
+  h+='<div class="sub" style="margin-bottom:10px">'+list.length+' residents · dots: assessments, care plans, medical, fluids, MUST (green fine, amber due, red overdue/low)</div>';
+  h+=list.length?'<div class="people">'+list.map(function(r){ var al=alertsBy[r.resident_id]||[];
+    var extra=(f==='fluids'?'<div class="sub">'+esc(r.fluid)+' ('+r.fluid_pct+'%)</div>':'')+(al.length?'<div style="margin-top:6px">'+badge(al[0].level, al.length+' alert'+(al.length>1?'s':''))+'</div>':'');
+    return resCard(r, extra); }).join('')+'</div>':'<p class="empty">No matching residents.</p>';
+  return h;
+}
+function bReviews(d){
+  if(!d.reviews.length) return '<p class="empty">Nothing due: every assessment and care plan is in date.</p>';
+  return '<div class="sub" style="margin-bottom:10px">From each resident\'s PCS summary. Overdue first.</div><table><tr><th>Resident</th><th>Area</th><th>PCS status</th><th>State</th></tr>'+d.reviews.map(function(r){
+    return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td class="nw">'+avatar(r.resident_id,r.name,28)+' '+esc(r.name)+'<div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.area)+'</td><td>'+esc(r.detail)+'</td><td>'+(r.overdue?badge('urgent','Overdue'):badge('watch','Due'))+'</td></tr>'; }).join('')+'</table>';
+}
+function bRegisters(d, sub){
+  var id=d.home.home_id, t=sub||'DoLS', away=d.residents.filter(function(r){return r.status!=='in residence';});
+  var types=['DoLS','Incident','Wound','Hospital'];
+  var h='<div class="chips">'+types.map(function(x){ var n=x==='Hospital'?away.length:d.registers.filter(function(r){return r.type===x;}).length; return '<a class="'+(x===t?'on':'')+'" onclick="nav(\'#/branch/'+id+'/registers/'+x+'\')">'+(x==='Hospital'?'Absent / in hospital':x==='Incident'?'Incidents':x==='Wound'?'Wounds':x)+' ('+n+')</a>'; }).join('')+'</div>';
+  if (t==='Hospital') return h+(away.length?'<div class="people">'+away.map(function(r){ return resCard(r); }).join('')+'</div>':'<p class="empty">No residents currently absent.</p>');
+  var list=d.registers.filter(function(r){return r.type===t;});
+  if(!list.length) return h+'<p class="empty">No entries. Registers are populated from PCS each night.</p>';
+  return h+'<table><tr><th>Resident</th><th>What</th><th>Date</th><th>'+(t==='DoLS'?'Expires / review':'Due')+'</th><th>Status</th></tr>'+list.map(function(r){
+    return '<tr'+(r.resident_id?' class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"':'')+'><td class="nw">'+esc(r.name||'')+'</td><td><b>'+esc(r.title)+'</b><div class="sub">'+esc(r.detail)+'</div></td><td class="nw">'+esc(r.date)+'</td><td class="nw">'+esc(r.due)+
+      (r.due_days!==null&&r.due_days!==undefined?(r.due_days<0?' '+badge('urgent','passed'):r.due_days===0?' '+badge('action','today'):r.due_days<=30?' '+badge('watch',r.due_days+(r.due_days===1?' day':' days')):''):'')+'</td><td>'+esc(r.status)+'</td></tr>'; }).join('')+'</table>';
+}
+function bForms(d){
+  if(!d.trackers.length) return '<p class="empty">No daily forms yet.</p>';
+  return d.trackers.map(function(t){ var data={}; try{ data=JSON.parse(t.json); }catch(e){}
+    var rows=data.rows||[], cols=data.columns||(rows[0]?Object.keys(rows[0]):[]);
+    var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(t.docx_link)+'" target="_blank" style="text-transform:none;letter-spacing:0">Word file ↗</a>':'')+'</h2>';
+    var byRoom={}; d.residents.forEach(function(x){ byRoom[String(x.room)]=x.resident_id; });
+    h+='<table><tr>'+cols.map(function(c){return '<th>'+esc(c)+'</th>';}).join('')+'</tr>'+rows.map(function(r){ var rid=byRoom[String(r['Room number']||r.Room||'')]; return '<tr'+(rid?' class="click" onclick="nav(\'#/resident/'+rid+'\')"':'')+'>'+cols.map(function(c){ var v=r[c]; var bad=(/^(✗|No\b)/.test(String(v))||/missed|overdue/i.test(String(v)));
+      return '<td'+(bad?' style="color:#9a4a1f;font-weight:700"':'')+'>'+esc(v)+'</td>'; }).join('')+'</tr>'; }).join('')+'</table>';
+    if(data.results) h+='<p class="sub" style="margin-top:10px"><b>Results</b><br>'+esc(data.results)+'</p>';
+    if((data.actions||[]).length) h+='<p class="sub"><b>Actions</b></p><ol class="sub" style="margin-top:0">'+data.actions.map(function(a){ return '<li>'+esc(a.action||a)+'</li>'; }).join('')+'</ol>';
+    if(t.trends) h+='<p class="sub"><b>Trends</b><br>'+esc(t.trends)+'</p>';
+    return h; }).join('');
+}
+function bAudits(d){
+  var h='<div class="note">Audits follow Hadley\'s Care Record Audit protocol (v2.1). Request one from a resident\'s page. Stage 1 sends urgent actions and questions for staff; answer the questions here, then Stage 2 confirms against PCS.</div>';
+  if(!d.audits.length) return h+'<p class="empty">No audits yet.</p>';
+  return h+'<table><tr><th>Resident</th><th>Status</th><th>Findings</th><th>Clarifications complete</th><th></th></tr>'+d.audits.map(function(a){
+    var qa=a.questions?pct(a.answered,a.questions):null;
+    return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td class="nw">'+avatar(a.resident_id,a.name,28)+' '+esc(a.name)+'<div class="sub">requested '+esc(a.requested_on)+'</div></td><td>'+esc(a.status)+'<div class="sub">'+esc(a.stage||'')+'</div></td><td>'+
+      (a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important')+' ':'')+(a.minor?badge('grey',a.minor+' minor'):'')+(!a.urgent&&!a.important&&!a.minor?'<span class="sub">–</span>':'')+'</td><td style="min-width:120px">'+
+      (a.questions?'<div class="bar"><i style="width:'+qa+'%"></i></div><div class="sub">'+a.answered+' of '+a.questions+'</div>':'<span class="sub">–</span>')+'</td><td>'+(a.docx_link?'<a href="'+esc(a.docx_link)+'" target="_blank" onclick="event.stopPropagation()">Word ↗</a>':'')+'</td></tr>'; }).join('')+'</table>';
+}
+function bHandover(d){
+  var alertsBy={}; d.findings.forEach(function(x){ if(x.resident_id) (alertsBy[x.resident_id]=alertsBy[x.resident_id]||[]).push(x); });
+  var floors={}; d.residents.filter(function(r){return r.status==='in residence';}).forEach(function(r){ var k=r.floor||'Residents'; (floors[k]=floors[k]||[]).push(r); });
+  var h='<div class="noprint actions" style="margin-top:0"><button class="primary" onclick="window.print()">Print handover sheet</button><span class="sub">Handover summary by floor for the current shift.</span></div>';
+  h+='<h2>'+esc(d.home.name)+' – handover '+new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+'</h2>';
+  Object.keys(floors).forEach(function(fl){
+    var rows=floors[fl].map(function(r){ var al=alertsBy[r.resident_id]||[], flags=[];
+      if (r.fluid_pct!==null && r.fluid_pct<75) flags.push('Fluids '+r.fluid);
+      if (r.must_colour==='red') flags.push('Nutrition risk ('+r.must+')');
+      if (/Not opened/i.test(r.bowels)) flags.push('Bowels: '+r.bowels);
+      if (r.m_state==='red') flags.push(String(r.medical).replace(/^\w+\s*–\s*/,'').split(';')[0]);
+      al.forEach(function(a){ flags.push((a.level==='urgent'?'URGENT: ':'')+a.title); });
+      return flags.length ? '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td class="nw"><b>'+esc(r.room)+'</b></td><td class="nw">'+esc(r.name)+'</td><td>'+flags.map(esc).join('<br>')+'</td><td style="width:120px"></td></tr>' : ''; }).join('');
+    h+='<h2>'+esc(fl)+'</h2>'+(rows?'<table><tr><th>Room</th><th>Name</th><th>For this shift</th><th>Done / initials</th></tr>'+rows+'</table>':'<p class="sub">No items.</p>');
+  });
+  return h;
+}
+
+
+// ======================================================================
+// Cross-branch lists (every tile on the all-branches page opens one)
+// ======================================================================
+var LISTS={urgent:'Urgent now – all branches', action:'Action required – all branches', watch:'Monitor – all branches', overdue:'Overdue',
+  fluids:'Residents below their fluid target', reviews:'Reviews overdue', must:'High nutrition risk (MUST red)'};
+function listView(kind){
+  loading();
+  Promise.all(HOMES.map(function(h){ return fetchBranch(h.home_id).catch(function(){ return null; }); })).then(function(all){
+    all=all.filter(Boolean);
+    var h='<div class="crumbs"><a onclick="nav(\'#/\')">All branches</a><span>›</span>'+esc(LISTS[kind]||'List')+'</div><h1>'+esc(LISTS[kind]||'List')+'</h1>';
+    h+='<div class="chips">'+Object.keys(LISTS).map(function(k){ return '<a class="'+(k===kind?'on':'')+'" onclick="nav(\'#/list/'+k+'\')">'+esc(LISTS[k].replace(' – all branches',''))+'</a>'; }).join('')+'</div>';
+    var body='', n=0;
+    if (/^(urgent|action|watch|overdue)$/.test(kind)){
+      all.forEach(function(d){ var f=d.findings.filter(function(a){ return kind==='overdue' ? a.overdue_days>0 : a.level===kind; });
+        if(!f.length) return; n+=f.length;
+        body+='<h2><a onclick="nav(\'#/branch/'+d.home.home_id+'/alerts\')">'+esc(d.home.name)+'</a> ('+f.length+')</h2>'+f.map(function(a){ a.home_id=d.home.home_id; return alertHtml(a); }).join(''); });
+    } else {
+      all.forEach(function(d){
+        var test={fluids:function(r){return r.status==='in residence'&&r.fluid_pct!==null&&r.fluid_pct<100;}, must:function(r){return r.must_colour==='red';}, reviews:function(r){return r.a_state==='red'||r.c_state==='red';}}[kind];
+        var list=d.residents.filter(test||function(){return false;}); if(!list.length) return; n+=list.length;
+        if (kind==='fluids') list.sort(function(a,b){ return a.fluid_pct-b.fluid_pct; });
+        body+='<h2><a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+esc(d.home.name)+'</a> ('+list.length+')</h2><div class="people">'+list.map(function(r){
+          return resCard(r, kind==='fluids'?'<div class="sub">'+esc(r.fluid)+' ('+r.fluid_pct+'%)</div>':kind==='must'?'<div class="sub">'+esc(r.must)+'</div>':'<div class="sub">'+esc(String(r.a_state==='red'?r.assessments:r.care_plans).replace(/^\w+\s*–\s*/,''))+'</div>'); }).join('')+'</div>'; });
+    }
+    h+='<div class="sub" style="margin-bottom:8px">'+n+' across '+all.length+' branches. Click any one to open it.</div>'+(body||'<p class="empty">Nothing here right now.</p>');
+    $('app').innerHTML=h;
+  }).catch(fail);
+}
+// ======================================================================
+// Resident
+// ======================================================================
+function residentView(id, tab){
+  loading();
+  call('getResident', id).then(function(d){
+    var r=d.resident; if (r.avatar) AV[id]=r.avatar;
+    var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+'<a onclick="nav(\'#/branch/'+r.home_id+'/residents\')">'+esc(r.home)+'</a><span>›</span>'+esc(r.name)+'</div>';
+    h+='<div style="display:flex;gap:18px;align-items:center;margin-top:6px">'+avatar(id, r.name, 84)+'<div><h1>'+esc(r.name)+'</h1><div class="sub">Room '+esc(r.room)+(r.age?' · '+r.age+' years':'')+(r.admitted?' · admitted '+esc(r.admitted):'')+(r.eol?' · '+esc(r.eol):'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
+      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
+    var open=d.findings.filter(function(f){return f.status==='open';});
+    var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
+    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Clarifications'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
+    h+='<div class="tabs">'+tabs.map(function(t){ return '<a class="'+(t[0]===tab?'on':'')+'" onclick="nav(\'#/resident/'+id+'/'+t[0]+'\')">'+t[1]+'</a>'; }).join('')+'</div>';
+    if (tab==='today'){
+      var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
+      var P2='https://care.personcentredsoftware.com';
+      h+='<div class="sub" style="margin-bottom:10px">As PCS showed it on '+esc(n.date||'–')+'.</div><div class="sq">'+sq('Assessments',n.assessments,'',P2+'/MCM/RiskAssessments/Index/'+id+'?filter=both&cid='+r.home_id)+sq('Care plans',n.care_plans,'',P2+'/MCM/CarePlan/Index/'+id)+sq('Medical',n.medical,'',P2+'/MCM/WoundCare/Index/'+id)+sq('Fluids',n.fluid,n.fluid_colour,'#/resident/'+id+'/trends')+sq('Bowels',n.bowels,n.bowels_colour,'#/resident/'+id+'/trends')+sq('MUST',n.must,n.must_colour,'#/resident/'+id+'/trends')+'</div>';
+      if (open.length) h+='<h2>Open alerts</h2>'+open.map(function(a){ a.name=r.name; a.home_id=r.home_id; return alertHtml(a); }).join('');
+    } else if (tab==='alerts'){
+      h+=open.length?open.map(function(a){ a.name=r.name; a.home_id=r.home_id; return alertHtml(a); }).join(''):'<p class="empty">No open alerts.</p>';
+      var past=d.findings.filter(function(f){return f.status!=='open';});
+      if (past.length) h+='<h2>History</h2><table><tr><th>First seen</th><th>Alert</th><th>Decision</th><th>PCS check</th></tr>'+past.map(function(f){ return '<tr><td class="nw">'+esc(f.first_seen)+'</td><td>'+badge(f.level)+' '+esc(f.title)+'</td><td>'+esc(f.status)+'<div class="sub">'+esc(f.status_by||'')+' '+esc(f.status_on)+(f.status_note?' · '+esc(f.status_note):'')+'</div></td><td>'+pcsBadge(f.pcs_check)+'</td></tr>'; }).join('')+'</table>';
+    } else if (tab==='questions'){
+      h+=questionsHtml(d.questions||[], id, r.home_id);
+    } else if (tab==='trends'){
+      h+='<h2 style="margin-top:0">Fluid intake by day</h2><div class="card">'+fluidChart(d.history, cw('full'))+'</div>';
+      h+='<h2>Summary history</h2>'+(d.history.length?'<table><tr><th>Night</th><th>Assessments</th><th>Care plans</th><th class="hide-sm">Fluid</th><th class="hide-sm">Bowels</th><th class="hide-sm">MUST</th><th>What changed</th></tr>'+d.history.slice().reverse().map(function(s){
+        return '<tr><td class="nw">'+esc(s.date)+'</td><td>'+stateText(s.assessments)+'</td><td>'+stateText(s.care_plans)+'</td><td class="hide-sm nw">'+esc(s.fluid)+'</td><td class="hide-sm">'+esc(s.bowels)+'</td><td class="hide-sm nw">'+esc(s.must)+'</td><td>'+esc(s.changes)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No history yet.</p>');
+    } else if (tab==='profile'){
+      var p=d.profile||{}, rows=[['Diagnoses','diagnoses'],['Key risks','key_risks'],['Baseline','normal_for_them'],['Diet (IDDSI)','iddsi'],['Fluid target','fluid_target'],['Repositioning','repositioning'],['Capacity / DoLS','capacity_dols'],['DNACPR','dnacpr']].filter(function(x){return p[x[1]];});
+      h+=rows.length?'<table>'+rows.map(function(x){ return '<tr><th style="width:200px">'+x[0]+'</th><td>'+esc(p[x[1]])+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Populated after the first full review.</p>';
+      h+='<h2>Baselines set by managers</h2>'+(d.baselines.length?'<table>'+d.baselines.map(function(b){ return '<tr><td>'+esc(b.what)+'</td><td class="sub nw">'+esc(b.set_by)+' · '+esc(b.set_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">None yet.</p>');
+      h+='<p class="sub">'+d.documents+' scanned documents copied from PCS.</p>';
+    } else {
+      h+='<h2 style="margin-top:0">Registers</h2>'+(d.registers.length?'<table>'+d.registers.map(function(x){ return '<tr><td>'+esc(x.type)+'</td><td><b>'+esc(x.title)+'</b><div class="sub">'+esc(x.detail)+'</div></td><td class="nw">'+esc(x.date)+'</td><td class="nw">'+esc(x.due)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Nothing on the registers.</p>');
+      h+='<h2>Audits</h2>'+(d.audits.length?'<table>'+d.audits.map(function(a){ return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td>'+esc(a.requested_on)+'</td><td>'+esc(a.status)+'</td><td>'+a.urgent+' urgent · '+a.important+' important · '+a.minor+' minor</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. <a onclick="askAudit(\''+id+'\')">Request one</a>.</p>');
+    }
+    h+='<p class="advisory">'+esc(d.advisory)+'</p>';
+    $('app').innerHTML=h;
+  }).catch(fail);
+}
+// One resident's clarifications: every open one from every review. Answer or tick each, then Save. When none are left the tab goes.
+function questionsHtml(qs, id, homeId){
+  var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); });
+  var card=function(q){ return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+esc(q.area||'')+(q.asked?' · raised '+esc(q.asked):'')+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+
+    '<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner||q.needed?'<div class="sub">'+(q.owner?'Responsible: '+esc(q.owner):'')+(q.owner&&q.needed?' · ':'')+(q.needed?'Evidence needed: '+esc(q.needed):'')+'</div>':'')+
+    '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Answer">'+esc(q.answer||'')+'</textarea>'+(q.answer?'':'<label class="tick noprint"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Resolved (records corrected)</label>')+(q.answered_by?'<div class="sub">Completed by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
+  if (!qs.length) return '<p class="empty">No clarifications.</p>';
+  var h='';
+  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save</button><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All clarifications complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
+  if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'<div class="actions noprint"><button onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save changes</button></div></details>';
+  return h;
+}
+function submitResidentAnswers(id, homeId){
+  var done={}; Array.prototype.forEach.call(document.querySelectorAll('#app input.qd'), function(c){ if(c.checked) done[c.getAttribute('data-id')]=1; });
+  var list=Array.prototype.map.call(document.querySelectorAll('#app textarea.qa'), function(t){ var i=t.getAttribute('data-id'); return { item_id: i, answer: t.value, done: !!done[i] }; });
+  call('saveResidentAnswers', id, list).then(function(r){
+    if (BR[homeId]) BR[homeId].t=0;
+    toast(r.saved ? r.saved+' completed'+(r.stage2?' · follow-up review scheduled':r.left?' · '+r.left+' still open':' · all done') : 'Nothing new to save');
+    if (r.left) residentView(id,'questions'); else nav('#/resident/'+id+'/today');
+  }).catch(function(e){ toast(e.message); });
+}
+function nextWithQuestions(homeId, cur){
+  fetchBranch(homeId, true).then(function(d){
+    var q=d.questions||{}, ids=d.residents.filter(function(r){ return q[r.resident_id]; }).map(function(r){ return r.resident_id; });
+    var i=ids.indexOf(cur), nx=ids[(i+1)%ids.length];
+    if (!nx || nx===cur) { toast('No other residents have open clarifications'); return; }
+    nav('#/resident/'+nx+'/questions');
+  }).catch(function(e){ toast(e.message); });
+}
+function bQuestions(d){
+  var q=d.questions||{}, rs=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
+  var total=rs.reduce(function(s,r){ return s+q[r.resident_id]; },0);
+  var h='';
+  if (!rs.length) return h+'<div class="card sub">No clarifications outstanding.</div>';
+  h+='<div class="actions" style="margin-bottom:10px"><button class="primary" onclick="nav(\'#/resident/'+rs[0].resident_id+'/questions\')">Start with '+esc(rs[0].name)+'</button><span class="sub">'+total+' open across '+rs.length+' residents</span></div>';
+  return h+'<table>'+rs.map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td class="right">'+q[r.resident_id]+' open</td></tr>'; }).join('')+'</table>';
+}
+function colourOf(s){ var m=String(s||'').match(/^(green|red|orange|amber|yellow|blue)/); return m?m[1]:''; }
+function stateText(s){ var c=colourOf(s); if(!c) return '<span class="sub">–</span>'; var t=String(s).replace(/^\w+\s*–\s*/,''); return '<span class="dots" style="display:inline-flex;margin:0 6px 0 0"><i class="'+c+'"></i></span>'+esc(t); }
+
+// ---------- Audits hub: every branch, whole-location audits, recent audits ----------
+var THEMES={'CP-CONTRA':'Care plans contradict each other','CP-COPY':'Reviews copied, not evaluated','CP-STALE':'Plan out of date or missing','RA':'Risk assessments','MCA-GAP':'Restriction with no MCA','MCA-QUAL':'Poor-quality MCA','LPA':'LPA not recorded properly','DOLS':'DoLS','MED':'Medicines','ESC':'Not escalated','NUT':'Nutrition and hydration','SKIN':'Skin and repositioning','PHOTO':'Photos and ID','MH':'Moving and handling','BEH':'Behaviour','SAFE':'Safeguarding','INC':'Incidents and accidents','FUND':'Funding and 1:1','REC':'Record keeping','REV':'Reviews'};
+function auditsHub(){
+  loading();
+  call('getAuditsOverview').then(function(d){
+    var h='<h1>Audits</h1>';
+    h+='<div class="cards3">'+d.homes.map(function(x){ var pc=x.residents?Math.round(100*x.audited/x.residents):0;
+      return '<div class="card hcard"><div class="hc-top"><b>'+esc(x.name)+'</b>'+(x.open_urgent?badge('urgent',x.open_urgent+' urgent open'):'')+'</div>'+
+        '<div class="big">'+x.audited+'<span> of '+x.residents+' residents audited</span></div><div class="bar"><i style="width:'+pc+'%"></i></div>'+
+        '<div class="sub" style="margin:6px 0 12px">'+(x.pending?x.pending+' being prepared · ':'')+'last 90 days</div>'+
+        '<div class="actions" style="margin-top:0"><button class="primary" onclick="auditHome(\''+x.home_id+'\')">Audit this location</button><a class="btn" onclick="nav(\'#/audits/'+x.home_id+'\')">Location report</a></div></div>'; }).join('')+'</div>';
+    h+='<h2>Recent audits</h2>'+(d.recent.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Status</th><th>Findings</th><th class="hide-sm">Requested</th></tr>'+d.recent.map(function(a){
+      return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+(/requested|in progress/.test(a.status)?'<span class="sub">In progress</span>':'Ready')+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
+    h+='<div id="grp_sum"></div>';
+    $('app').innerHTML=h;
+    call('getGroupAuditSummary').then(function(g){ if(!g.rows.length||!$('grp_sum')) return;
+      var cell=function(c){ if(c.pct===null) return '<td class="sub">–</td>'; var d=c.prev===null?'':c.pct>c.prev?' ▲':c.pct<c.prev?' ▼':'';
+        return '<td'+(c.systemic?' style="color:var(--action);font-weight:600"':'')+'>'+c.pct+'%'+d+'</td>'; };
+      $('grp_sum').innerHTML='<h2>Group summary</h2><div class="sub" style="margin-bottom:8px">Share of audited residents with each theme. Bold: a third or more (systemic). ▲▼ against the previous round.</div><div style="overflow-x:auto"><table><tr><th>Theme</th>'+g.homes.map(function(x){ return '<th class="nw">'+esc(x.name)+'</th>'; }).join('')+'</tr>'+
+        g.rows.map(function(r){ return '<tr><td><b style="font-weight:500">'+esc(THEMES[r.theme]||r.theme)+'</b>'+(r.systemic_homes>1?' '+badge('urgent','Group-level'):'')+'</td>'+r.homes.map(cell).join('')+'</tr>'; }).join('')+'</table></div>';
+    }).catch(function(){});
+  }).catch(fail);
+}
+function auditHome(id){ var name=((HOMES.filter(function(h){ return h.home_id===id; })[0])||{}).name||'this branch';
+  if(!confirm('Audit every resident at '+name+' who has not had an audit in the last 90 days? Each one takes the AI a while; they appear here as they finish.')) return;
+  call('requestHomeAudits', id, false).then(function(r){ toast(r.queued?r.queued+' audits requested':'Everyone here already has a recent audit'); nav('#/audits/'+id); }).catch(function(e){ toast(e.message); });
+}
+function homeAuditView(id){
+  loading();
+  call('getHomeAuditReport', id).then(function(d){
+    var h='<div class="rep"><div class="crumbs"><a onclick="nav(\'#/audits\')">Audits</a><span>›</span>'+esc(d.name)+'</div><h1>Location audit report</h1><div class="sub">'+esc(d.name)+' · '+d.audited+' of '+d.residents+' residents audited'+(d.pending?' · '+d.pending+' being prepared':'')+' · '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'</div>';
+    h+='<div class="dl noprint"><button class="primary" onclick="wordFromPage()">Download Word file</button><button onclick="print()">Print</button>'+(d.audited<d.residents?'<button onclick="auditHome(\''+id+'\')">Audit the rest</button>':'')+'</div>';
+    if (!d.audited) { h+='<div class="card" style="margin-top:16px">No finished audits yet for this location. '+(d.pending?'They are being prepared and will appear here one by one.':'Choose Audit the rest to start.')+'</div></div>'; $('app').innerHTML=h; if(d.pending){ clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audits/'+id) homeAuditView(id); }, window.__DEMO_TOKEN?3000:60000);} return; }
+    var tu=d.urgent.length, top=d.themes.slice(0,3).map(function(t){ return (THEMES[t.theme]||t.theme).toLowerCase(); });
+    h+='<h2>Summary</h2><div class="card">Across '+d.audited+' audited residents there are <b>'+tu+' urgent actions</b> and '+d.open_questions+' open clarifications. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
+    if (d.themes.length) h+='<h2>Recurring themes</h2><div class="sub" style="margin-bottom:8px">Protocol theme codes by number of residents affected.</div><table><tr><th>Theme</th><th>Residents</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th></tr>'+d.themes.map(function(t){
+      return '<tr><td><b style="font-weight:500">'+esc(THEMES[t.theme]||t.theme)+'</b>'+(t.systemic?' '+badge('action','Systemic'):'')+'<div class="theme">'+esc(t.theme)+'</div></td><td><b style="font-weight:500">'+t.residents+'</b> of '+d.audited+'</td><td>'+(t.urgent||'–')+'</td><td>'+(t.important||'–')+'</td><td class="hide-sm">'+(t.minor||'–')+'</td></tr>'; }).join('')+'</table>';
+    if (d.summary && (d.summary.root_causes.length||d.summary.actions.length)){
+      if (d.summary.root_causes.length) h+='<h2>Root causes</h2><ul>'+d.summary.root_causes.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>';
+      if (d.summary.actions.length) h+='<h2>Home-wide actions</h2><table><tr><th>Action</th><th>Owner</th><th>By</th></tr>'+d.summary.actions.map(function(x){ return '<tr><td>'+esc(x.action)+'</td><td>'+esc(x.owner||'')+'</td><td class="nw">'+esc(x.by||'')+'</td></tr>'; }).join('')+'</table>'; }
+    if (tu) h+='<h2>Urgent actions across the home ('+tu+')</h2><table><tr><th>Resident</th><th>Finding</th><th>Action</th><th class="hide-sm">Owner</th><th class="hide-sm">Status</th></tr>'+d.urgent.map(function(u){
+      return '<tr class="click" onclick="nav(\'#/audit/'+u.audit_id+'\')"><td class="nw">Room '+esc(u.room)+'<div class="sub">'+esc(u.name)+'</div></td><td>'+esc(u.text)+'</td><td>'+esc(u.action||'')+'</td><td class="hide-sm">'+esc(u.owner||'')+'</td><td class="hide-sm">'+esc(u.status)+'</td></tr>'; }).join('')+'</table>';
+    h+='<h2>Residents</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Clarifications open</th></tr>'+d.people.map(function(p){
+      return '<tr class="'+(p.audit_id?'click':'')+'"'+(p.audit_id?' onclick="nav(\'#/audit/'+p.audit_id+'\')"':'')+'><td><b style="font-weight:500">'+esc(p.name)+'</b><div class="sub">Room '+esc(p.room)+'</div></td><td>'+(p.date||'<span class="sub">Not audited</span>')+'</td><td>'+(p.audit_id?p.urgent:'')+'</td><td>'+(p.audit_id?p.important:'')+'</td><td class="hide-sm">'+(p.audit_id?p.minor:'')+'</td><td class="hide-sm">'+(p.audit_id?p.questions:'')+'</td></tr>'; }).join('')+'</table></div>';
+    $('app').innerHTML=h;
+  }).catch(fail);
+}
+// ---------- Forms and Residents: pick a branch ----------
+function hubCards(title, sub, sec, extra){
+  var G=sget('group'), K={}; if(G) G.homes.forEach(function(h){ K[h.home_id]=h.kpi; });
+  var h='<h1>'+title+'</h1><div class="sub">'+sub+'</div><div class="cards3">'+HOMES.map(function(x){ var k=K[x.home_id]||{};
+    return '<div class="card hcard click" onclick="nav(\'#/branch/'+x.home_id+'/'+sec+'\')"><div class="hc-top"><b>'+esc(x.name)+'</b><span class="sub">Open ›</span></div>'+(extra?extra(k):'')+'</div>'; }).join('')+'</div>';
+  $('app').innerHTML=h;
+}
+function formsHub(){ hubCards('Daily forms','The daily tracker forms, filled in from PCS each morning. Choose a branch.','forms', function(k){ return '<div class="sub">'+(k.missed_mustdo!=null&&k.missed_mustdo!==''?k.missed_mustdo+' missed must-dos yesterday':'')+'</div>'; }); }
+function residentsHub(){ hubCards('Residents','Everyone in residence, with today\'s PCS summary. Choose a branch, or use Find a resident.','residents', function(k){ return '<div class="sub">'+(k.residents||0)+' residents'+(k.fluid_total?' · '+Math.round(100*k.fluid_met/k.fluid_total)+'% met fluid target':'')+'</div>'; });
+  $('app').insertAdjacentHTML('beforeend','<h2>Across all branches</h2><div class="chips"><a onclick="nav(\'#/list/fluids\')">Below fluid target</a><a onclick="nav(\'#/list/must\')">Nutrition risk</a><a onclick="nav(\'#/list/reviews\')">Reviews overdue</a></div>'); }
+function wordFromPage(){
+  var el=document.querySelector('.rep'); if(!el) return; var c=el.cloneNode(true);
+  c.querySelectorAll('.noprint,select,textarea,button,.crumbs').forEach(function(n){ n.remove(); }); c.querySelectorAll('.scope b').forEach(function(n){ n.textContent=n.textContent+'  '; });
+  var title=(document.querySelector('.rep .sub')||{}).textContent||'Care record audit';
+  var html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Care record audit</title><style>body,h1,h2,h3,td,th,li,p,div{font-family:Arial} body{font-size:10pt} h1{font-size:16pt} h2{font-size:13pt;color:#333;margin-top:16pt} h3{font-size:11pt} .scope b{padding-right:6pt} table{border-collapse:collapse;width:100%} td,th{border:1px solid #bbb;padding:4pt;vertical-align:top;font-size:9pt;text-align:left} th{background:#eef0f2} .sub{color:#555}</style></head><'+'body>'+c.innerHTML+'</'+'body></html>';
+  var fn='Care record audit - '+title.split(' · ').slice(0,2).join(' ').replace(/[^\w\s-]/g,'').trim()+'.doc';
+  var plain=function(){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿',html],{type:'application/msword'})); a.download=fn; document.body.appendChild(a); a.click(); a.remove(); };
+  // where the page is hosted inside Claude, files are handed over through its download service
+  if (window.claude && window.claude.use) window.claude.use('downloads').then(function(d){ return d ? d.save({filename:fn, data:'﻿'+html}) : plain(); }).catch(function(){ plain(); });
+  else plain();
+}
+function askAudit(id){ call('requestAudit', id).then(function(r){ Object.keys(BR).forEach(function(k){BR[k].t=0;}); nav('#/audit/'+r.audit_id); }).catch(function(e){ toast(e.message); }); }
+function uploadPhoto(id, input){
+  var f=input.files && input.files[0]; if(!f) return;
+  var img=new Image(); img.onload=function(){ var c=document.createElement('canvas'), W=120, H=140; c.width=W; c.height=H;
+    var sc=Math.max(W/img.width, H/img.height), w=img.width*sc, h=img.height*sc; c.getContext('2d').drawImage(img,(W-w)/2,(H-h)/2,w,h);
+    var url=c.toDataURL('image/jpeg',0.8);
+    call('uploadAvatar', id, url).then(function(){ AV[id]=url; toast('Photo saved'); route(); }).catch(function(e){ toast(e.message); }); };
+  img.src=URL.createObjectURL(f);
+}
+
+// ======================================================================
+// Audit (protocol v2.1): urgent actions, findings, questions for staff answered here
+// ======================================================================
+function auditView(id){
+  loading();
+  call('getAudit', id).then(function(a){
+    var T=function(t){ return a.items.filter(function(i){ return i.type===t; }); };
+    var st=function(i){ return '<select class="noprint" onchange="auditItem(\''+i.item_id+'\', null, this.value)">'+['open','done – check PCS','not needed'].map(function(s){ return '<option'+(i.status===s?' selected':'')+'>'+s+'</option>'; }).join('')+'</select>'; };
+    var find=function(list){ return '<table><tr><th>Finding and evidence</th><th>Action required</th><th class="hide-sm">Owner</th><th class="hide-sm">By</th><th class="noprint"></th></tr>'+list.map(function(i){
+      return '<tr><td><b style="font-weight:500">'+esc(i.text)+'</b>'+(i.evidence?'<div class="sub">'+esc(i.evidence)+'</div>':'')+(i.theme?'<div class="theme">'+esc(i.theme)+'</div>':'')+'</td><td>'+esc(i.action||'')+'</td><td class="hide-sm">'+esc(i.owner||'')+'</td><td class="hide-sm nw">'+esc(i.due||'')+'</td><td class="noprint">'+st(i)+'</td></tr>'; }).join('')+'</table>'; };
+    var urgent=T('urgent'), important=T('important'), minor=T('minor'), qs=T('question'), facts=T('fact'), dec=T('decision'), mca=T('mca'), legal=T('legal'), scope=T('scope'), pos=T('positive'), email=T('email'), check=T('check'), plan=T('plan'), files=T('file'), corr=T('corrected'), outs=T('outstanding'), unans=T('unanswered');
+    var secs=[['sum','Summary'],['since','Since Stage 1'],['plan','Action plan'],['urg','Urgent actions'],['q','Clarifications'],['gen','General audit'],['mca','MCA and DoLS'],['pos','Current position'],['mail','Cover email']].filter(function(s){
+      return {sum:1,since:corr.length+outs.length+unans.length,plan:plan.length,urg:urgent.length,q:qs.length,gen:important.length+minor.length,mca:dec.length+mca.length+legal.length,pos:facts.length,mail:email.length}[s[0]]; });
+    var h='<div class="rep"><div class="crumbs"><a onclick="history.back()">‹ Back</a></div><h1>Care record audit</h1><div class="sub">'+esc(a.name)+(a.room?' · Room '+esc(a.room):'')+' · '+esc(a.home||'')+' · '+esc(a.stage||'')+' · requested '+esc(a.requested_on)+'</div>';
+    var ready = a.status!=='requested' && a.status!=='in progress';
+    if (!ready){
+      var steps=[['Requested',1],['Reading the whole care record in PCS',a.status==='in progress'],['Writing the report and the Word file',0],['Ready to download',0]];
+      h+='<div class="card" style="margin-top:16px"><b style="font-weight:500">In progress</b><div class="sub" style="margin:4px 0 12px">This page updates automatically.</div>'+
+        steps.map(function(s,i){ return '<div class="step'+(s[1]?' on':'')+'"><i>'+(s[1]&&i===0?'✓':i+1)+'</i>'+s[0]+'</div>'; }).join('')+'</div>';
+      clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audit/'+id) auditView(id); }, window.__DEMO_TOKEN?2500:30000);
+      $('app').innerHTML=h+'</div>'; return;
+    } else {
+      h+='<div class="dl noprint">'+(files.length?files.map(function(f,i){ return '<a class="btn'+(i?'':' primary')+'" href="'+esc(f.text)+'" target="_blank" title="Word file">'+esc(f.area)+'</a>'; }).join(''):
+        (a.docx_link?'<a class="btn primary" href="'+esc(a.docx_link)+'" target="_blank">Download Word file</a>':'<button class="primary" onclick="wordFromPage()">Download Word file</button>'))+'<button onclick="print()">Print</button></div>';
+      if (a.next) h+='<div class="card noprint" style="margin-top:10px"><b style="font-weight:500">'+esc(a.next.stage||'Next review')+'</b> <span class="sub">'+(/requested|in progress/.test(a.next.status)?'scheduled for the overnight run.':'ready.')+'</span> <a onclick="nav(\'#/audit/'+a.next.audit_id+'\')">Open it</a></div>';
+    }
+    h+='<div class="side jump noprint">'+secs.map(function(s){ return '<a onclick="document.getElementById(\'au_'+s[0]+'\').scrollIntoView({behavior:\'smooth\'})">'+s[1]+'</a>'; }).join('')+'</div>';
+    h+='<h2 id="au_sum">Summary</h2>';
+    if (scope.length) h+='<div class="scope">'+scope.map(function(i){ return '<div><b>'+esc(i.text)+'</b>'+esc(i.area)+'</div>'; }).join('')+'</div>';
+    if (a.summary) h+='<div class="card" style="margin-top:10px">'+esc(a.summary)+'</div>';
+    if (pos.length) h+='<h3>Good practice</h3><div class="card"><ul style="margin:0;padding-left:18px">'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul></div>';
+    h+='<div class="sub" style="margin-top:10px">'+urgent.length+' urgent · '+important.length+' important · '+minor.length+' minor · '+qs.length+' clarifications · '+mca.length+' MCA findings</div>';
+    if (corr.length||outs.length||unans.length){ h+='<h2 id="au_since">Since Stage 1</h2>';
+      if (corr.length) h+='<h3>Corrected ('+corr.length+')</h3><table><tr><th>Stage 1 finding</th><th>How</th></tr>'+corr.map(function(i){ return '<tr><td>'+esc(i.text)+'</td><td>'+esc(i.evidence||'')+'</td></tr>'; }).join('')+'</table>';
+      if (outs.length) h+='<h3>Outstanding ('+outs.length+')</h3>'+find(outs);
+      if (unans.length) h+='<h3>Not answered in time ('+unans.length+')</h3><ul>'+unans.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul>'; }
+    if (plan.length) h+='<h2 id="au_plan">Action plan</h2><table><tr><th>#</th><th>Action</th><th class="hide-sm">Owner</th><th class="hide-sm">By</th><th class="noprint"></th></tr>'+plan.map(function(i,ix){
+      return '<tr><td class="sub">'+(ix+1)+'</td><td><b style="font-weight:500">'+esc(i.text)+'</b>'+(i.evidence?'<div class="sub">'+esc(i.evidence)+'</div>':'')+'</td><td class="hide-sm">'+esc(i.owner||'')+'</td><td class="hide-sm nw">'+esc(i.due||'')+'</td><td class="noprint">'+st(i)+'</td></tr>'; }).join('')+'</table>';
+    if (urgent.length) h+='<h2 id="au_urg">Urgent actions ('+urgent.length+')</h2><div class="sub" style="margin-bottom:8px">Stage 1. Risk of harm, legal or safeguarding breach. Action required the same day.</div>'+find(urgent);
+    if (qs.length){
+      var qcard=function(q){ var ix=qs.indexOf(q);
+        return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+(ix+1)+'. '+esc(q.area)+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+'<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner?'<div class="sub">Responsible: '+esc(q.owner)+(q.action?' · Evidence needed: '+esc(q.action):'')+'</div>':'')+
+          '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Response">'+esc(q.answer||'')+'</textarea>'+(q.answered_by?'<div class="sub">Answered by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
+      var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); });
+      h+='<h2 id="au_q">Clarifications ('+doneQ.length+' of '+qs.length+' complete)</h2>';
+      h+='<div class="actions noprint" style="margin-bottom:10px"><a class="btn primary" onclick="nav(\'#/resident/'+a.resident_id+'/questions\')">Respond on the resident page</a></div>';
+      if (openQ.length) h+=openQ.map(qcard).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitAnswers(\''+a.audit_id+'\')">Submit answers</button>'+(!/Stage 2/.test(a.stage||'')&&!a.next?'<button onclick="askStage2(\''+a.audit_id+'\')">Request follow-up review</button>':'')+'</div>';
+      else h+='<div class="card" style="margin-bottom:8px">All queries answered.</div>';
+      if (doneQ.length) h+='<details class="answered"'+(openQ.length?'':' open')+'><summary>Answered ('+doneQ.length+')</summary>'+doneQ.map(qcard).join('')+'<div class="actions noprint"><button onclick="submitAnswers(\''+a.audit_id+'\')">Save changes</button></div></details>';
+    }
+    if (important.length||minor.length){ h+='<h2 id="au_gen">General audit</h2>';
+      if (important.length) h+='<h3>Important ('+important.length+')</h3>'+find(important);
+      if (minor.length) h+='<h3>Minor ('+minor.length+')</h3>'+find(minor); }
+    if (dec.length||mca.length||legal.length){ h+='<h2 id="au_mca">MCA and DoLS report</h2>';
+      if (legal.length) h+='<h3>Current legal position</h3><table>'+legal.map(function(i){ return '<tr><td class="sub">'+esc(i.area)+'</td><td>'+esc(i.text)+'</td></tr>'; }).join('')+'</table>';
+      if (dec.length) h+='<h3>Decisions and restrictions ('+dec.length+')</h3><table><tr><th>Decision or restriction</th><th>Current MCA or consent</th><th>Action required</th></tr>'+dec.map(function(i){
+        return '<tr><td>'+esc(i.text)+'</td><td>'+(/^none|^no /i.test(i.evidence||'')?'<span style="color:var(--urgent)">'+esc(i.evidence)+'</span>':esc(i.evidence||''))+'</td><td>'+esc(i.action||'–')+'</td></tr>'; }).join('')+'</table>';
+      if (mca.length) h+='<h3>MCA checklist findings ('+mca.length+')</h3>'+find(mca); }
+    if (facts.length) h+='<h2 id="au_pos">Current position statement</h2><table><tr><th>Area</th><th>Fact</th><th>Agreed position</th></tr>'+facts.map(function(i){
+      return '<tr><td class="sub">'+esc(i.area)+'</td><td>'+esc(i.text)+(i.evidence?'<div class="sub">'+esc(i.evidence)+'</div>':'')+'</td><td>'+(/^Unresolved/.test(i.action||'')?'<span style="color:var(--action)">'+esc(i.action)+'</span>':esc(i.action||''))+'</td></tr>'; }).join('')+'</table>';
+    if (email.length) h+='<h2 id="au_mail">Cover email to the Home Manager</h2><div class="card email">'+esc(email[0].text)+'</div>';
+    if (check.length) h+='<h2>Independent check</h2><div class="card"><ul style="margin:0;padding-left:18px">'+check.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul></div>';
+    h+='</div>';
+    $('app').innerHTML=h;
+  }).catch(fail);
+}
+function submitAnswers(auditId){
+  var list=Array.prototype.map.call(document.querySelectorAll('#app textarea.qa'), function(t){ return { item_id: t.getAttribute('data-id'), answer: t.value }; });
+  call('saveAuditAnswers', auditId, list).then(function(r){
+    Object.keys(BR).forEach(function(k){BR[k].t=0;});
+    toast(r.saved ? 'Saved '+r.saved+' answer'+(r.saved===1?'':'s')+(r.stage2?' · follow-up review scheduled':r.left?' · '+r.left+' still open':'') : 'Nothing new to save');
+    auditView(auditId);
+  }).catch(function(e){ toast(e.message); });
+}
+function askStage2(auditId){
+  if (!confirm('Request the follow-up review now? Unanswered queries remain open.')) return;
+  call('requestStage2', auditId).then(function(r){ toast('Follow-up review scheduled'); nav('#/audit/'+r.audit_id); }).catch(function(e){ toast(e.message); });
+}
+
+// ======================================================================
+// Care plan: the latest copy of the resident's PCS care plan, one section per plan (read-only; change it in PCS)
+// ======================================================================
+function carePlanView(id){
+  loading();
+  call('getCarePlan', id).then(function(d){
+    var h='<div class="rep"><div class="crumbs"><a onclick="history.back()">‹ Back</a></div><h1>Care plan</h1><div class="sub">'+esc(d.name||'')+(d.room?' · Room '+esc(d.room):'')+(d.date?' · copied from PCS '+esc(d.date):'')+' · read-only: change it in PCS</div>';
+    if (!d.plans || !d.plans.length){
+      h+='<div class="card" style="margin-top:14px">No copy of this care plan yet. It is read during the resident\'s next audit or weekly review. <a onclick="askAudit(\''+id+'\')">Request an audit now</a>'+(d.pcs_link?' or <a href="'+esc(d.pcs_link)+'" target="_blank" rel="noopener">open PCS ↗</a>':'')+'.</div></div>';
+      $('app').innerHTML=h; return;
+    }
+    h+='<div class="side jump noprint">'+d.plans.map(function(p,i){ return '<a onclick="document.getElementById(\'cp_'+i+'\').scrollIntoView({behavior:\'smooth\'})">'+esc(p.title||('Plan '+(i+1)))+'</a>'; }).join('')+'</div>';
+    h+=d.plans.map(function(p,i){ var last=(p.reviews||[])[0];
+      return '<h2 id="cp_'+i+'">'+esc(p.title||'')+'</h2><div class="sub">'+(last?'Last reviewed '+esc(last.date)+esc(last.who||''):'No review recorded')+(p.copied_reviews?' · <span style="color:var(--action)">'+p.copied_reviews+' review'+(p.copied_reviews===1?'':'s')+' look copied</span>':'')+'</div>'+
+        '<div class="card">'+(p.situation?'<p><b style="font-weight:500">Situation</b><br>'+esc(p.situation)+'</p>':'')+(p.needs?'<p><b style="font-weight:500">Care needs</b><br>'+esc(p.needs)+'</p>':'')+(p.outcome?'<p><b style="font-weight:500">Outcome / goal</b><br>'+esc(p.outcome)+'</p>':'')+(p.actions?'<p><b style="font-weight:500">Care actions</b><br>'+esc(p.actions)+'</p>':'')+(last?'<p class="sub">Latest review: '+esc(last.text)+'</p>':'')+'</div>'; }).join('');
+    if (d.assessments && d.assessments.length) h+='<h2>Assessments</h2><table><tr><th>Assessment</th><th>Date</th><th>Score</th><th class="hide-sm">Status</th></tr>'+d.assessments.map(function(x){ return '<tr><td>'+esc(x.name)+'</td><td class="nw">'+esc(x.date)+'</td><td>'+esc(x.score)+'</td><td class="hide-sm sub">'+esc(x.status)+'</td></tr>'; }).join('')+'</table>';
+    $('app').innerHTML=h+'</div>';
+  }).catch(fail);
+}
+
+function auditItem(itemId, answer, status){ call('saveAuditAnswer', itemId, answer, status).then(function(){ toast('Saved'); Object.keys(BR).forEach(function(k){BR[k].t=0;}); }).catch(function(e){ toast(e.message); }); }
+
+// ======================================================================
+// Managers (accounts) and password
+// ======================================================================
+function managersView(){ loading(); call('listPeople').then(managers).catch(fail); }
+function managers(d){
+  var h='<h1>Managers</h1><div class="sub">Branch managers see their own branch only.</div>';
+  h+='<h2>Add a manager or admin</h2><div class="card"><div class="actions" style="margin:0">'+
+    '<input id="p_name" placeholder="Name">'+
+    '<input id="p_email" type="email" placeholder="Work email" style="min-width:240px">'+
+    '<input id="p_pw" type="text" placeholder="Starting password (8+)" autocomplete="off">'+
+    '<select id="p_role" onchange="$(\'p_home\').style.display=this.value===\'admin\'?\'none\':\'\'"><option value="manager">Branch manager</option><option value="admin">Admin (all branches)</option></select>'+
+    '<select id="p_home">'+d.homes.filter(function(x){return x.home_id;}).map(function(x){return '<option value="'+x.home_id+'">'+esc(x.name)+'</option>';}).join('')+'</select>'+
+    '<button class="primary" onclick="saveManager()">Save</button></div>'+
+    '<p class="sub" style="margin:10px 0 0">They sign in with the starting password you give them, and can reset it any time with "Forgot your password?".</p></div>';
+  h+='<h2>Accounts</h2><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Sees</th><th>Password</th><th></th></tr>'+d.people.map(function(p){
+    return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.email)+'</td><td>'+(p.role==='admin'?'Admin':'Branch manager')+'</td><td>'+esc(p.homes)+'</td><td class="sub">'+(p.has_password?'Set':'Not set yet')+'</td><td>'+
+      (p.active?'<a onclick="toggleManager(\''+esc(p.email)+'\',false)">Turn off</a>':'<span class="sub">Off</span> · <a onclick="toggleManager(\''+esc(p.email)+'\',true)">Turn on</a>')+'</td></tr>'; }).join('')+'</table>';
+  h+='<h2>Manager sign-in</h2><div class="card"><div class="actions" style="margin:0"><span>'+(d.managers_live?'Branch managers can sign in now and get their own morning email.':'Branch managers can\'t sign in yet (admins only while we test).')+'</span>'+
+    '<button onclick="setLive('+(!d.managers_live)+')">'+(d.managers_live?'Turn manager sign-in off':'Turn manager sign-in on')+'</button></div></div>';
+  window.__people=d; $('app').innerHTML=h;
+}
+function saveManager(){
+  var role=$('p_role').value;
+  call('savePerson', { name:$('p_name').value, email:$('p_email').value, password:$('p_pw').value, role:role, home_ids: role==='admin'?[]:[$('p_home').value] })
+    .then(function(d){ managers(d); toast('Saved'); }).catch(function(e){ toast(e.message); });
+}
+function toggleManager(email, on){
+  var p=(window.__people.people||[]).filter(function(x){return x.email===email;})[0];
+  var hid=(window.__people.homes||[]).filter(function(h){return p.homes.indexOf(h.name)>=0;}).map(function(h){return h.home_id;});
+  call('savePerson', { name:p.name, email:email, role:p.role, home_ids:hid, active:on }).then(managers).catch(function(e){ toast(e.message); });
+}
+function setLive(on){ call('setManagersLive', on).then(managers).catch(function(e){ toast(e.message); }); }
+function passwordView(){
+  $('app').innerHTML='<h1>Change password</h1><div class="card" style="max-width:520px;margin-top:14px"><input id="op" type="password" placeholder="Current password" autocomplete="current-password" style="width:100%;margin-bottom:8px">'+
+    '<input id="np" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" style="width:100%;margin-bottom:8px"><button class="primary" onclick="savePw()">Save</button><div class="msg" id="msg"></div></div>';
+}
+function savePw(){ if($('np').value.length<8){ $('msg').textContent='Please use at least 8 characters.'; return; }
+  call('changePassword', $('op').value, $('np').value).then(function(){ toast('Password changed'); nav('#/'); }).catch(function(e){ $('msg').textContent=e.message; }); }
+
+// ======================================================================
+// Search
+// ======================================================================
+var qTimer=null;
+function searchTyping(){ clearTimeout(qTimer); var q=$('q').value.trim(); if(q.length<2){ hideSearch(); return; }
+  qTimer=setTimeout(function(){ call('searchResidents', q).then(function(list){ var box=$('qres');
+    box.innerHTML=list.length?list.map(function(r){ return '<a onclick="$(\'q\').value=\'\';nav(\'#/resident/'+r.resident_id+'\')">'+avatar(r.resident_id,r.name,30)+'<span><b>'+esc(r.name)+'</b><br><span class="sub">'+esc(r.home)+' · Room '+esc(r.room)+'</span></span></a>'; }).join(''):'<div class="sub" style="padding:10px 12px">No results.</div>';
+    box.style.display='block'; }).catch(function(){}); }, 250); }
+function hideSearch(){ var b=$('qres'); if(b) b.style.display='none'; }
+document.addEventListener('click', function(e){ if(!e.target.closest('.search')) hideSearch(); });
+
+// ---------------- boot ----------------
+TOKEN = load('nb_token');
+if (RESET) showReset(); else if (TOKEN) start(); else showSignIn();
+</script>
+</body>
+</html>
