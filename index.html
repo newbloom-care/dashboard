@@ -83,7 +83,7 @@
   .tile { padding:14px 16px; border-radius:14px; background:rgba(255,255,255,.45); box-shadow:inset 0 0 0 1px var(--edge); display:flex; flex-direction:column; }
   .tile.click { cursor:pointer; } .tile.click:hover { background:rgba(255,255,255,.75); }
   .tile .l { order:-1; font-size:13px; color:var(--mute); }
-  .tile .v { font-size:38px; font-weight:300; line-height:1.05; margin-top:6px; letter-spacing:-.03em; }
+  .tile .v { font-size:38px; font-weight:600; line-height:1.05; margin-top:6px; letter-spacing:-.025em; font-variant-numeric:tabular-nums; }
   .tile .s { font-size:12.5px; color:var(--mute); }
 
   /* ---- labels ---- */
@@ -180,7 +180,7 @@
   .hcard { display:flex; flex-direction:column; } .hcard.click { cursor:pointer; } .hcard.click:hover { background:rgba(255,255,255,.9); }
   .hcard .hc-top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; } .hcard .hc-top b { font-weight:500; font-size:15.5px; }
   .hcard .actions { flex-wrap:nowrap; } .hcard .actions button, .hcard .btn { padding:6px 12px; font-size:13px; white-space:nowrap; }
-  .hcard .big { font-size:30px; font-weight:300; letter-spacing:-.02em; margin-bottom:8px; } .hcard .big span { font-size:13.5px; color:var(--mute); letter-spacing:0; margin-left:6px; }
+  .hcard .big { font-size:30px; font-weight:600; letter-spacing:-.02em; margin-bottom:8px; } .hcard .big span { font-size:13.5px; color:var(--mute); letter-spacing:0; margin-left:6px; }
   .rep .dl { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 4px; } .btn { display:inline-block; font-size:14px; font-weight:500; padding:8px 16px; border-radius:10px; background:rgba(255,255,255,.85); color:var(--ink); box-shadow:inset 0 0 0 1px var(--rule); }
   .btn.primary, .rep .dl button.primary { background:var(--ink); color:#fff; box-shadow:none; } .btn:hover { text-decoration:none; background:#fff; } .btn.primary:hover { background:#000; }
   .rep .step { display:flex; align-items:center; gap:10px; padding:5px 0; color:var(--mute); font-size:14px; } .rep .step.on { color:var(--ink); }
