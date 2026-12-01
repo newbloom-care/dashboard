@@ -230,7 +230,12 @@
   .signin { background:var(--paper) !important; box-shadow:0 0 0 1px var(--hair) !important; -webkit-backdrop-filter:none; backdrop-filter:none; }
   body.out .topbar { display:none !important; }
   .alert .line .badge { display:none; }   /* the coloured dot already says how urgent it is */
-  .alert { margin-bottom:8px; } .alert .line { padding-top:13px; padding-bottom:13px; }
+  /* alerts in a row read as one list with hairline dividers, like a simple task box */
+  .alert { margin:0; border-radius:0; box-shadow:none !important; border:1px solid var(--hair); border-top-width:0; }
+  :not(.alert) + .alert, .alert:first-child { border-top-width:1px; border-top-left-radius:14px; border-top-right-radius:14px; }
+  .alert:last-child, .alert:has(+ :not(.alert)) { border-bottom-left-radius:14px; border-bottom-right-radius:14px; margin-bottom:6px; }
+  .alert .line { padding-top:13px; padding-bottom:13px; border-radius:inherit; } .alert .line:hover { background:rgba(0,0,0,.02); }
+  .tiles.two-t { grid-template-columns:repeat(2,minmax(0,1fr)); } .tile .s { font-size:13px; color:var(--mute); margin-top:4px; }
   @media (max-width:980px) {
     .topbar { flex-wrap:wrap; gap:10px; padding:10px 14px; } .tnav { order:3; flex:0 0 100%; flex-wrap:wrap; } .tright { margin-left:auto; } .tright .search input { width:150px; }
     main { padding:0 14px 40px !important; } .two { grid-template-columns:1fr; gap:6px; } h1.hello { font-size:32px; }
@@ -490,8 +495,9 @@ function greeting(){ var h=new Date().getHours(); return h<12?'Good morning':h<1
 function renderGroup(d){
   var H=d.homes, sum=function(k){ return H.reduce(function(s,h){ return s+(Number(h.kpi[k])||0); },0); };
   var h='<h1 class="hello">'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'.</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div>';
-  h+='<div class="tiles">'+tile(sum('urgent'),'Urgent','',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+tile(sum('action'),'Action required','',{go:'#/list/action'})+
-    tile(sum('overdue_alerts'),'Overdue','',{go:'#/list/overdue'})+tile(sum('reviews_overdue'),'Reviews overdue','',{go:'#/list/reviews'})+'</div>';
+  var od=sum('overdue_alerts'), rv=sum('reviews_overdue');
+  h+='<div class="tiles two-t">'+tile(sum('urgent'),'Urgent','Today, before anything else',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+
+    tile(sum('action'),'Action required',[od?od+' overdue':'', rv?rv+(rv==1?' review':' reviews')+' overdue':''].filter(Boolean).join(' · ')||'Within a few days',{go:'#/list/action'})+'</div>';
   h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
   h+='<section><div class="sechd"><h2>Branches</h2></div><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh||r.status!=='ok';
       return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar?' · '+x.clar+' to clarify':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
@@ -558,8 +564,8 @@ function branchView(id, sec, sub, quiet){
 }
 function bOverview(d){
   var k=d.kpi, id=d.home.home_id;
-  var h='<div class="tiles" style="margin-top:0">'+tile(k.urgent,'Urgent','',{colour:k.urgent?'var(--urgent)':'',go:'#/branch/'+id+'/alerts/urgent'})+tile(k.action,'Action required','',{go:'#/branch/'+id+'/alerts/action'})+
-    tile(k.reviews_overdue,'Reviews overdue','',{go:'#/branch/'+id+'/reviews'})+'</div>';
+  var h='<div class="tiles two-t" style="margin-top:0">'+tile(k.urgent,'Urgent','Today, before anything else',{colour:k.urgent?'var(--urgent)':'',go:'#/branch/'+id+'/alerts/urgent'})+
+    tile(k.action,'Action required',k.reviews_overdue?k.reviews_overdue+(k.reviews_overdue==1?' review':' reviews')+' overdue':'Within a few days',{go:'#/branch/'+id+'/alerts/action'})+'</div>';
   var list=d.findings.slice().sort(function(a,b){ return (RANK[a.level]-RANK[b.level]) || (b.overdue_days-a.overdue_days); });
   h+='<h2>To do</h2>'+(list.length?list.map(function(a){ return alertHtml(a); }).join(''):'<div class="card sub">Nothing open for this branch.</div>');
   var q=d.questions||{}, qr=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
