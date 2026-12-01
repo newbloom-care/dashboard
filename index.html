@@ -186,6 +186,55 @@
   .rep .step { display:flex; align-items:center; gap:10px; padding:5px 0; color:var(--mute); font-size:14px; } .rep .step.on { color:var(--ink); }
   .rep .step i { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-size:12px; box-shadow:inset 0 0 0 1.5px var(--faint); } .rep .step.on i { background:var(--ink); color:#fff; box-shadow:none; }
 
+  /* ---- Dec 2026: flat and quiet (after Jonathan's Covenant and home dashboards). Hairlines, no glass, one column under a top bar. ---- */
+  :root { --paper:#fbfbf8; --page:#eceee9; --hair:#dfe2db; --ink:#1b1f1c; --ink2:#4f5550; --mute:#878d87; --glass2:var(--paper); --edge:var(--hair); --lift:none; }
+  body { background:var(--page) !important; font-size:15px; }
+  .topbar { position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:28px; max-width:1180px; margin:0 auto; padding:14px 32px; background:var(--page); border-bottom:1px solid var(--hair); }
+  .tlogo { height:34px; cursor:pointer; mix-blend-mode:multiply; flex:none; }
+  .tnav { display:flex; align-items:center; gap:4px; flex:1; min-width:0; }
+  .tnav > a, .tnav summary { padding:7px 12px; border-radius:999px; color:var(--ink2); font-size:14.5px; cursor:pointer; white-space:nowrap; }
+  .tnav > a:hover, .tnav summary:hover { color:var(--ink); background:rgba(0,0,0,.04); text-decoration:none; }
+  .tnav > a.on { color:var(--ink); background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); font-weight:500; }
+  .dd { position:relative; } .dd > summary { list-style:none; } .dd > summary::-webkit-details-marker { display:none; }
+  .dd > summary::after { content:''; display:inline-block; width:6px; height:6px; margin-left:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-3px) rotate(45deg); opacity:.6; }
+  .ddp { position:absolute; top:calc(100% + 8px); left:0; min-width:270px; max-height:70vh; overflow:auto; background:var(--paper); border-radius:14px; padding:8px; box-shadow:0 0 0 1px var(--hair), 0 18px 40px -18px rgba(0,0,0,.25); z-index:25; }
+  .me .ddp { left:auto; right:0; min-width:200px; } .ddp a { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; color:var(--ink2); font-size:14px; }
+  .ddp a:hover { background:rgba(0,0,0,.04); color:var(--ink); text-decoration:none; } .ddp a.on { color:var(--ink); font-weight:500; background:rgba(0,0,0,.04); }
+  .ddp .grp { font-size:12px; color:var(--mute); padding:10px 10px 4px; } .ddp a i { width:7px; height:7px; border-radius:50%; flex:none; background:var(--none); }
+  .ddp a i.u { background:var(--urgent); } .ddp a i.a { background:var(--action); } .ddp a i.w { background:var(--watch); } .ddp a i.o { background:transparent; box-shadow:inset 0 0 0 1.5px var(--faint); }
+  .tright { display:flex; align-items:center; gap:12px; } .tright .search { margin:0; } .tright .search input { width:210px; background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); border-radius:999px; padding:7px 14px; }
+  .tright .search .res { right:0; left:auto; } .me > summary { font-size:14px; color:var(--ink2); padding:7px 4px; cursor:pointer; }
+  main { margin:0 auto !important; max-width:1180px; padding:0 32px 60px !important; }
+  .pagewrap { background:none !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; border-radius:0; padding:34px 0 40px !important; min-height:0; }
+  .pagewrap > div { max-width:none; }
+  h1 { font-weight:600; letter-spacing:-.03em; } h1.hello { font-size:clamp(34px,4.2vw,52px); line-height:1.05; margin-bottom:8px; }
+  h2 { font-size:16px; font-weight:600; letter-spacing:-.01em; }
+  .card, table, .alert, .ck, .cq, .person, .sq div, .note, .tile, .qbar, .rep .scope div { background:var(--paper) !important; box-shadow:0 0 0 1px var(--hair) !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+  .card, table { border-radius:14px; } .alert, .ck, .cq { border-radius:12px; }
+  .tiles { gap:12px; margin-top:28px; } .tile { padding:16px 18px 14px; border-radius:14px; } .tile.click:hover { box-shadow:0 0 0 1px var(--ink2) !important; }
+  .tile .l { font-size:13px; color:var(--ink2); } .tile .v { font-size:40px; font-weight:600; margin-top:10px; }
+  .two { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr); gap:28px; margin-top:12px; align-items:start; }
+  .sechd { display:flex; align-items:baseline; justify-content:space-between; } .sechd h2 { margin:22px 0 12px; }
+  .blist { background:var(--paper); border-radius:14px; box-shadow:0 0 0 1px var(--hair); overflow:hidden; }
+  .brow { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--hair); color:var(--ink); }
+  .brow:last-child { border-bottom:0; } .brow:hover { background:rgba(0,0,0,.025); text-decoration:none; }
+  .brow .bn { flex:1; min-width:0; font-weight:500; } .brow small { display:block; font-weight:400; font-size:12.5px; color:var(--mute); margin-top:1px; } .brow em { font-style:normal; color:#b9640f; }
+  .brow .bc { display:flex; gap:6px; } .brow .bc b { min-width:26px; text-align:center; font-size:12.5px; font-weight:600; padding:2px 7px; border-radius:999px; }
+  .brow .bc b.u { background:#fbe3e0; color:#a8322a; } .brow .bc b.a { background:#fcebd7; color:#9a560e; }
+  .chips a { background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); } .chips a.on { background:var(--ink); }
+  .side, .tabs { background:transparent; padding:0; gap:4px; border-bottom:1px solid var(--hair); border-radius:0; width:100%; }
+  .side a, .tabs a { border-radius:0; padding:9px 4px; margin-right:14px; border-bottom:2px solid transparent; } .side a.on, .tabs a.on { background:none; box-shadow:none; border-bottom-color:var(--ink); }
+  button { border-radius:999px; background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); } button.primary, .btn.primary { background:var(--ink); }
+  .btn { border-radius:999px; background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); }
+  input, select, textarea { background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); }
+  .signin { background:var(--paper) !important; box-shadow:0 0 0 1px var(--hair) !important; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  body.out .topbar { display:none !important; }
+  .alert .line .badge { display:none; }   /* the coloured dot already says how urgent it is */
+  .alert { margin-bottom:8px; } .alert .line { padding-top:13px; padding-bottom:13px; }
+  @media (max-width:980px) {
+    .topbar { flex-wrap:wrap; gap:10px; padding:10px 14px; } .tnav { order:3; flex:0 0 100%; flex-wrap:wrap; } .tright { margin-left:auto; } .tright .search input { width:150px; }
+    main { padding:0 14px 40px !important; } .two { grid-template-columns:1fr; gap:6px; } h1.hello { font-size:32px; }
+  }
   @media (max-width:980px) {
     .rail { position:static; inset:auto; width:auto; margin:10px; flex-direction:column; }
     .ico { width:auto; flex-direction:row; padding:6px 10px; } .ico a { width:auto; padding:6px 8px; } .ico a span { display:none; } .ico .mark { margin:0 8px 0 0; } .ico .sp { display:none; }
@@ -199,22 +248,21 @@
 </style>
 </head>
 <body>
-<aside id="top" class="rail" style="display:none">
-  <div class="ico noprint"><span class="mark" onclick="nav('#/')">N</span>
-    <a id="i_home" onclick="nav('#/')"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>Today</span></a>
-    <a id="i_audits" onclick="nav('#/audits')"><svg viewBox="0 0 24 24"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 13l2 2 4-4"/></svg><span>Audits</span></a>
-    <a id="i_forms" onclick="nav('#/forms')"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h6"/></svg><span>Forms</span></a>
-    <a id="i_res" onclick="nav('#/residents')"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0"/></svg><span>Residents</span></a>
-    <a id="i_people" onclick="nav('#/managers')"><svg viewBox="0 0 24 24"><path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M21 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8"/></svg><span>Managers</span></a>
-    <span class="sp"></span>
-    <a title="Sign out" onclick="doSignOut()"><svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg><span>Sign out</span></a></div>
-  <div class="col">
-    <div class="brand"><img src="https://www.newbloom.co.uk/fluidcms/files/images/newbloom-logo.png" alt="Newbloom Healthcare" onclick="nav('#/')"></div>
-    <div class="search noprint"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
-    <nav id="mainnav"></nav>
-    <div class="who noprint"><span class="nm" id="who"></span><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a onclick="nav('#/password')">Password</a><a onclick="doSignOut()">Sign out</a></div>
+<header id="top" class="topbar" style="display:none">
+  <img class="tlogo" src="https://www.newbloom.co.uk/fluidcms/files/images/newbloom-logo.png" alt="Newbloom Healthcare" onclick="nav('#/')">
+  <nav class="tnav noprint">
+    <a id="i_home" onclick="nav('#/')">Today</a>
+    <details class="dd" id="brdd"><summary>Branches</summary><div class="ddp"><nav id="mainnav"></nav></div></details>
+    <a id="i_audits" onclick="nav('#/audits')">Audits</a>
+    <a id="i_forms" onclick="nav('#/forms')">Forms</a>
+    <a id="i_res" onclick="nav('#/residents')">Residents</a>
+    <a id="i_people" onclick="nav('#/managers')">Managers</a>
+  </nav>
+  <div class="tright noprint">
+    <div class="search"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
+    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a onclick="nav('#/password')">Change password</a><a onclick="doSignOut()">Sign out</a></div></details>
   </div>
-</aside>
+</header>
 <main><div class="pagewrap"><div id="app"><div class="loading">Loading…</div></div></div></main>
 <div id="tip"></div>
 <script>
@@ -334,7 +382,7 @@ function navBar(active){
   h+='<div class="grp">Branches</div>'+HOMES.map(function(x){ var k=K[x.home_id]||{};
     return a(cur===x.home_id,'#/branch/'+x.home_id+'/overview',esc(x.name),'',(k.urgent||0)+(k.action||0)||''); }).join('');
 
-  $('mainnav').innerHTML=h;
+  $('mainnav').innerHTML=h; document.querySelectorAll('#top details[open]').forEach(function(d){ d.open=false; });
   ['i_home','i_audits','i_forms','i_res','i_people'].forEach(function(i){ var el=$(i); if(el) el.classList.remove('on'); });
   var on={group:'i_home'}[active]||{audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
   if ($('i_people')) $('i_people').style.display = ME.role==='admin' ? '' : 'none';
@@ -441,14 +489,13 @@ function groupView(){
 function greeting(){ var h=new Date().getHours(); return h<12?'Good morning':h<18?'Good afternoon':'Good evening'; }
 function renderGroup(d){
   var H=d.homes, sum=function(k){ return H.reduce(function(s,h){ return s+(Number(h.kpi[k])||0); },0); };
-  var h='<h1>'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div>';
+  var h='<h1 class="hello">'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'.</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div>';
   h+='<div class="tiles">'+tile(sum('urgent'),'Urgent','',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+tile(sum('action'),'Action required','',{go:'#/list/action'})+
     tile(sum('overdue_alerts'),'Overdue','',{go:'#/list/overdue'})+tile(sum('reviews_overdue'),'Reviews overdue','',{go:'#/list/reviews'})+'</div>';
-  h+='<h2>To do</h2><div class="chips" id="tdf"></div><div id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div>';
-  h+='<h2>Branches</h2><table><tr><th>Branch</th><th>Open</th><th class="right hide-sm">Reviews overdue</th><th class="hide-sm">Last PCS read</th></tr>'+
-    H.map(function(x){ var k=x.kpi; return '<tr class="click" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><td><b style="font-weight:500">'+esc(x.name)+'</b><div class="sub">'+k.residents+' residents'+(x.clar?' · '+x.clar+' with clarifications':'')+'</div></td><td>'+
-      (k.urgent?badge('urgent',k.urgent+' urgent')+' ':'')+(k.action?badge('action',k.action+' action')+' ':'')+(k.watch?badge('watch',k.watch+' watch'):'')+(!k.urgent&&!k.action&&!k.watch?'<span class="sub">'+(x.reviewed?'Nothing open':'Not reviewed yet')+'</span>':'')+'</td>'+
-      '<td class="right num hide-sm">'+k.reviews_overdue+'</td><td class="hide-sm">'+runText(x.run)+'</td></tr>'; }).join('')+'</table>';
+  h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
+  h+='<section><div class="sechd"><h2>Branches</h2></div><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh||r.status!=='ok';
+      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar?' · '+x.clar+' to clarify':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
+        '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></section></div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p>';
   $('app').innerHTML=h;
   Promise.all(HOMES.map(function(x){ return fetchBranch(x.home_id).catch(function(){ return null; }); })).then(function(all){
@@ -1052,7 +1099,7 @@ function searchTyping(){ clearTimeout(qTimer); var q=$('q').value.trim(); if(q.l
     box.innerHTML=list.length?list.map(function(r){ return '<a onclick="$(\'q\').value=\'\';nav(\'#/resident/'+r.resident_id+'\')">'+avatar(r.resident_id,r.name,30)+'<span><b>'+esc(r.name)+'</b><br><span class="sub">'+esc(r.home)+' · Room '+esc(r.room)+'</span></span></a>'; }).join(''):'<div class="sub" style="padding:10px 12px">No results.</div>';
     box.style.display='block'; }).catch(function(){}); }, 250); }
 function hideSearch(){ var b=$('qres'); if(b) b.style.display='none'; }
-document.addEventListener('click', function(e){ if(!e.target.closest('.search')) hideSearch(); });
+document.addEventListener('click', function(e){ if(!e.target.closest('.search')) hideSearch(); document.querySelectorAll('#top details[open]').forEach(function(d){ if(!d.contains(e.target)) d.open=false; }); });
 
 // ---------------- boot ----------------
 TOKEN = load('nb_token');
