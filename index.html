@@ -229,6 +229,8 @@
   input, select, textarea { background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); }
   .signin { background:var(--paper) !important; box-shadow:0 0 0 1px var(--hair) !important; -webkit-backdrop-filter:none; backdrop-filter:none; }
   body.out .topbar { display:none !important; }
+  .flags { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; font-size:12px; } .flags .sub { font-size:12.5px; }
+  .fl { padding:1px 8px; border-radius:999px; font-weight:500; } .fl.r { background:#fbe3e0; color:#a8322a; } .fl.a { background:#fcebd7; color:#9a560e; }
   .alert .line .badge { display:none; }   /* the coloured dot already says how urgent it is */
   /* alerts in a row read as one list with hairline dividers, like a simple task box */
   .alert { margin:0; border-radius:0; box-shadow:none !important; border:1px solid var(--hair); border-top-width:0; }
@@ -618,9 +620,15 @@ function decide(id, status){
     toast(status==='done' ? 'Marked complete. Verifying in PCS.' : 'Saved');
   }).catch(function(e){ if(el) el.style.opacity=1; toast(e.message); });
 }
+// Plain words instead of coloured dots: only the areas PCS flags, red when overdue or low, amber when due. Nothing flagged says so.
+function flagsLine(r){
+  var lvl=function(c){ c=String(c||'').toLowerCase(); return /red/.test(c)?'r':/amber|orange|yellow/.test(c)?'a':''; };
+  var f=[[r.a_state,'Assessments'],[r.c_state,'Care plans'],[r.m_state,'Medical'],[r.fluid_colour,'Fluids'],[r.must_colour,'MUST (nutrition)']]
+    .map(function(x){ return [lvl(x[0]), x[1]]; }).filter(function(x){ return x[0]; }).sort(function(a,b){ return a[0]===b[0]?0:a[0]==='r'?-1:1; });
+  return '<div class="flags">'+(f.length?f.map(function(x){ return '<span class="fl '+x[0]+'" title="'+(x[0]==='r'?'Overdue or low in PCS':'Due soon in PCS')+'">'+x[1]+'</span>'; }).join(''):'<span class="sub">Nothing flagged</span>')+'</div>'; }
 function resCard(r, extra){
   return '<div class="person" onclick="nav(\'#/resident/'+r.resident_id+'\')">'+avatar(r.resident_id, r.name, 52)+'<div style="min-width:0"><div class="nm">'+esc(r.name)+'</div><div class="rm">Room '+esc(r.room)+(r.age?' · '+r.age:'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
-    '<div class="dots" data-tip="Assessments · Care plans · Medical · Fluids · MUST"><i class="'+r.a_state+'"></i><i class="'+r.c_state+'"></i><i class="'+r.m_state+'"></i><i class="'+(r.fluid_colour==='blue'?'green':r.fluid_colour)+'"></i><i class="'+(r.must_colour==='blue'?'green':r.must_colour)+'"></i></div>'+(extra||'')+'</div></div>';
+    flagsLine(r)+(extra||'')+'</div></div>';
 }
 function bResidents(d, sub){
   var id=d.home.home_id, f=sub||'all', alertsBy={};
@@ -633,7 +641,7 @@ function bResidents(d, sub){
   if (f==='fluids') list.sort(function(a,b){ return a.fluid_pct-b.fluid_pct; });
   var h='<div class="chips">'+[['all','Everyone'],['alerts','With alerts'],['fluids','Below fluid target'],['must','Nutrition risk'],['reviews','Reviews overdue'],['away','Absent / in hospital']].concat(floors.map(function(x){return [x,x];}))
     .map(function(x){ return '<a class="'+(x[0]===f?'on':'')+'" onclick="nav(\'#/branch/'+id+'/residents/'+encodeURIComponent(x[0])+'\')">'+esc(x[1])+'</a>'; }).join('')+'</div>';
-  h+='<div class="sub" style="margin-bottom:10px">'+list.length+' residents · dots: assessments, care plans, medical, fluids, MUST (green fine, amber due, red overdue/low)</div>';
+  h+='<div class="sub" style="margin-bottom:10px">'+list.length+' residents · under each name: what PCS flags (red overdue or low, amber due)</div>';
   h+=list.length?'<div class="people">'+list.map(function(r){ var al=alertsBy[r.resident_id]||[];
     var extra=(f==='fluids'?'<div class="sub">'+esc(r.fluid)+' ('+r.fluid_pct+'%)</div>':'')+(al.length?'<div style="margin-top:6px">'+badge(al[0].level, al.length+' alert'+(al.length>1?'s':''))+'</div>':'');
     return resCard(r, extra); }).join('')+'</div>':'<p class="empty">No matching residents.</p>';
