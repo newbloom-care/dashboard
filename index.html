@@ -260,6 +260,7 @@
   <nav class="tnav noprint">
     <a id="i_home" onclick="nav('#/')">Today</a>
     <details class="dd" id="brdd"><summary>Branches</summary><div class="ddp"><nav id="mainnav"></nav></div></details>
+    <a id="i_clar" onclick="nav('#/clarifications')">Clarifications</a>
     <a id="i_audits" onclick="nav('#/audits')">Audits</a>
     <a id="i_forms" onclick="nav('#/forms')">Forms</a>
     <a id="i_res" onclick="nav('#/residents')">Residents</a>
@@ -390,8 +391,8 @@ function navBar(active){
     return a(cur===x.home_id,'#/branch/'+x.home_id+'/overview',esc(x.name),'',(k.urgent||0)+(k.action||0)||''); }).join('');
 
   $('mainnav').innerHTML=h; document.querySelectorAll('#top details[open]').forEach(function(d){ d.open=false; });
-  ['i_home','i_audits','i_forms','i_res','i_people'].forEach(function(i){ var el=$(i); if(el) el.classList.remove('on'); });
-  var on={group:'i_home'}[active]||{audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
+  ['i_home','i_clar','i_audits','i_forms','i_res','i_people'].forEach(function(i){ var el=$(i); if(el) el.classList.remove('on'); });
+  var on={group:'i_home'}[active]||{clarifications:'i_clar',audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
   if ($('i_people')) $('i_people').style.display = ME.role==='admin' ? '' : 'none';
 }
 function closeMenus(){}
@@ -404,6 +405,7 @@ function route(){
   if (v==='branch') return branchView(ROUTE[1], ROUTE[2]||'overview', ROUTE[3]);
   if (v==='resident') return residentView(ROUTE[1], ROUTE[2]||'today');
   if (v==='audit') return auditView(ROUTE[1], ROUTE[2]);
+  if (v==='clarifications') return clarView();
   if (v==='careplan') return carePlanView(ROUTE[1]);
   if (v==='audits') return ROUTE[1] ? homeAuditView(ROUTE[1]) : auditsHub();
   if (v==='forms') return formsHub();
@@ -502,7 +504,7 @@ function renderGroup(d){
     tile(sum('action'),'Action required',[od?od+' overdue':'', rv?rv+(rv==1?' review':' reviews')+' overdue':''].filter(Boolean).join(' · ')||'Within a few days',{go:'#/list/action'})+'</div>';
   h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
   h+='<section><div class="sechd"><h2>Branches</h2></div><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh||r.status!=='ok';
-      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar?' · '+x.clar+' to clarify':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
+      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' question'+(x.clar_q==1?'':'s')+' to answer':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
         '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></section></div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p>';
   $('app').innerHTML=h;
@@ -626,6 +628,20 @@ function flagsLine(r){
   var f=[[r.a_state,'Assessments'],[r.c_state,'Care plans'],[r.m_state,'Medical'],[r.fluid_colour,'Fluids'],[r.must_colour,'MUST (nutrition)']]
     .map(function(x){ return [lvl(x[0]), x[1]]; }).filter(function(x){ return x[0]; }).sort(function(a,b){ return a[0]===b[0]?0:a[0]==='r'?-1:1; });
   return '<div class="flags">'+(f.length?f.map(function(x){ return '<span class="fl '+x[0]+'" title="'+(x[0]==='r'?'Overdue or low in PCS':'Due soon in PCS')+'">'+x[1]+'</span>'; }).join(''):'<span class="sub">Nothing flagged</span>')+'</div>'; }
+// Clarifications across the group: per branch, how many questions managers still need to answer.
+function clarView(){
+  navBar('clarifications'); loading();
+  call('getGroup').then(function(d){ sput('group', d);
+    var H=d.homes.slice().sort(function(a,b){ return (b.clar_q||0)-(a.clar_q||0) || a.name.localeCompare(b.name); });
+    var tq=H.reduce(function(t,h){ return t+(h.clar_q||0); },0), tr=H.reduce(function(t,h){ return t+(h.clar||0); },0), td=H.reduce(function(t,h){ return t+(h.clar_done||0); },0);
+    var h='<h1>Clarifications</h1><div class="sub">Where PCS records disagree, managers confirm what is true and correct PCS. Answered ones drop off.</div>';
+    h+='<div class="tiles two-t">'+tile(tq,'Questions to answer',tr+' resident'+(tr==1?'':'s')+' across '+H.filter(function(x){ return x.clar_q; }).length+' branches')+tile(td,'Answered','last 30 days')+'</div>';
+    h+='<div class="blist" style="margin-top:22px">'+H.map(function(x){
+      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/questions\')"><span class="bn">'+esc(x.name)+'<small>'+(x.clar_q?x.clar+' resident'+(x.clar==1?'':'s'):'Nothing waiting')+(x.clar_done?' · '+x.clar_done+' answered in 30 days':'')+'</small></span>'+
+        '<span class="bc">'+(x.clar_q?'<b class="a" title="Questions to answer">'+x.clar_q+'</b>':'<span class="sub">Clear</span>')+'</span></a>'; }).join('')+'</div>';
+    $('app').innerHTML=h;
+  }).catch(fail);
+}
 function resCard(r, extra){
   return '<div class="person" onclick="nav(\'#/resident/'+r.resident_id+'\')">'+avatar(r.resident_id, r.name, 52)+'<div style="min-width:0"><div class="nm">'+esc(r.name)+'</div><div class="rm">Room '+esc(r.room)+(r.age?' · '+r.age:'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
     flagsLine(r)+(extra||'')+'</div></div>';
