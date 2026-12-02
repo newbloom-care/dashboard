@@ -50,7 +50,7 @@
     deleteProperty:function(k){ delete PROPS[k]; return this; }, getProperties:function(){ return Object.assign({},PROPS); }, getKeys:function(){ return Object.keys(PROPS); } }; } };
   var CACHE={}; window.CacheService={ getScriptCache:function(){ return { get:function(k){ return CACHE.hasOwnProperty(k)?CACHE[k]:null; }, put:function(k,v){ CACHE[k]=String(v); }, remove:function(k){ delete CACHE[k]; },
     getAll:function(ks){ var o={}; ks.forEach(function(k){ if(CACHE.hasOwnProperty(k)) o[k]=CACHE[k]; }); return o; }, putAll:function(o){ Object.keys(o).forEach(function(k){ CACHE[k]=String(o[k]); }); } }; } };
-  window.LockService={ getScriptLock:function(){ return { waitLock:function(){}, releaseLock:function(){} }; } };
+  window.LockService=(function(){ var L=function(){ return { waitLock:function(){}, tryLock:function(){ return true; }, releaseLock:function(){} }; }; return { getScriptLock:L, getUserLock:L }; })();
   window.__MAILS=[]; window.MailApp={ sendEmail:function(o){ window.__MAILS.push(o); } };
   window.Session={ getEffectiveUser:function(){ return { getEmail:function(){ return 'owner@test.local'; } }; }, getActiveUser:function(){ return { getEmail:function(){ return ''; } }; }, getScriptTimeZone:function(){ return 'Europe/London'; } };
   window.ScriptApp={ getService:function(){ return { getUrl:function(){ return 'https://example.test/exec'; } }; }, getOAuthToken:function(){ return 't'; }, getProjectTriggers:function(){ return []; } };
@@ -616,6 +616,9 @@ function homeSummary_(homeId) {
 // Protocol 10.3: group summary – each home's share of audited residents per theme, this round against the last.
 function getGroupAuditSummary(token) {
   var u = currentUser_(token); if (!u) throw new Error('Not signed in');
+  return memoFor_('getGroupAuditSummary', allowedHomes_(u).map(function (h) { return h.home_id; }), function () { return groupAuditSummary_(u); });
+}
+function groupAuditSummary_(u) {
   var homes = allowedHomes_(u), ids = homes.map(function (h) { return h.home_id; });
   var audits = readTab_('Audits').filter(function (a) { return ids.indexOf(a.home_id) >= 0 && !/requested|in progress/.test(a.status); })
     .sort(function (a, b) { return new Date(b.completed || b.requested_on) - new Date(a.completed || a.requested_on); });
@@ -773,6 +776,9 @@ function tidyPhotoAlerts() {
 // The Audits page: every branch the user can see, how many residents have a recent audit, and the latest audits.
 function getAuditsOverview(token) {
   var u = currentUser_(token); if (!u) throw new Error('Not signed in');
+  return memoFor_('getAuditsOverview', allowedHomes_(u).map(function (h) { return h.home_id; }), function () { return auditsOverview_(u); });
+}
+function auditsOverview_(u) {
   var homes = allowedHomes_(u), ids = homes.map(function (h) { return h.home_id; });
   var res = readTab_('Residents').filter(function (r) { return ids.indexOf(r.home_id) >= 0 && r.status === 'in residence'; });
   var audits = readTab_('Audits').filter(function (a) { return ids.indexOf(a.home_id) >= 0; });
@@ -1098,10 +1104,34 @@ function mustSee_(token, homeId) {
   return u;
 }
 
+// Page views are noted in the cache and written to the AccessLog tab in batches (every 10 minutes and every 40 views),
+// instead of one sheet write per page, which made every page about a second slower.
 function logAccess_(email, action, homeId, residentId, detail) {
+  var row = { when: new Date().toISOString(), email: email, action: action, home_id: homeId, resident_id: residentId, detail: detail };
   try {
-    appendRows_('AccessLog', [{ when: new Date(), email: email, action: action, home_id: homeId, resident_id: residentId, detail: detail }]);
+    var lock = LockService.getUserLock();
+    if (lock.tryLock(1500)) {
+      try {
+        var c = CacheService.getScriptCache(), buf = JSON.parse(c.get('alog') || '[]');
+        buf.push(row);
+        if (buf.length >= 40) { writeAccess_(buf); c.remove('alog'); }
+        else c.put('alog', JSON.stringify(buf), 21600);
+        return;
+      } finally { lock.releaseLock(); }
+    }
   } catch (e) {}
+  try { writeAccess_([row]); } catch (e) {}
+}
+function writeAccess_(rows) {
+  appendRows_('AccessLog', rows.map(function (r) { r.when = new Date(r.when); return r; }));
+}
+function flushAccessLog_() {
+  var lock = LockService.getUserLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    var c = CacheService.getScriptCache(), buf = JSON.parse(c.get('alog') || '[]');
+    if (buf.length) { writeAccess_(buf); c.remove('alog'); }
+  } finally { lock.releaseLock(); }
 }
 
 // ---------- strict urgent ----------
@@ -1133,17 +1163,31 @@ function dataVer_(homeId) { var c = CacheService.getScriptCache(); return (c.get
 function bumpVer_(homeId) { CacheService.getScriptCache().put(homeId ? 'ver:' + homeId : 'ver', String(Date.now()), 21600); }
 // Runs every 10 minutes (time trigger) so pages open from a warm cache instead of rebuilding.
 function warmCache() {
+  var t0 = Date.now();
+  try { flushAccessLog_(); } catch (e) {}
   try { purgeSessions_(); } catch (e) {}
   try { pcsWatch_(); } catch (e) {}
   readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; })
-    .forEach(function (h) { try { homeSnapshot_(h.home_id); } catch (e) {} });
+    .forEach(function (h) { try { homeSnapshot_(h.home_id); questionStats_(h.home_id); } catch (e) {} });
   flushMetrics_();
+  // then the resident pages, branch by branch, while there is time (a trigger may run for 6 minutes)
+  readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; })
+    .forEach(function (h) { if (Date.now() - t0 < 200000) { try { residentBundle_(h.home_id); } catch (e) {} } });
 }
 function installWarmTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'warmCache') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('warmCache').timeBased().everyMinutes(10).create();
   warmCache();
   return 'ok';
+}
+
+// Cached answer for a page that covers several branches: rebuilt only when one of those branches changes.
+function memoFor_(name, ids, build) {
+  var c = CacheService.getScriptCache(), keys = ['ver'].concat(ids.map(function (id) { return 'ver:' + id; })), g = c.getAll(keys);
+  var sig = ids.join(',') + '|' + keys.map(function (k) { return g[k] || '1'; }).join('.');
+  var key = name + ':' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sig));
+  var hit = cacheGetBig_(key); if (hit) return hit;
+  var out = build(); cachePutBig_(key, out); return out;
 }
 
 function cacheGetBig_(key) {
@@ -1387,22 +1431,39 @@ function getResident(token, residentId) {
   if (!r) throw new Error('Unknown resident');
   var u = mustSee_(token, r.home_id);
   logAccess_(u.email, 'view resident', r.home_id, residentId, '');
-  var profile = readTab_('Profiles').filter(function (p) { return p.resident_id === residentId; })[0] || null;
-  var hist = readTab_('Summaries').filter(function (s) { return s.resident_id === residentId; })
+  var hit = cacheGetBig_('res:' + residentId + ':' + dataVer_(r.home_id));
+  if (hit) return hit;
+  residentBundle_(r.home_id);
+  return cacheGetBig_('res:' + residentId + ':' + dataVer_(r.home_id)) || residentData_(r);
+}
+// Builds every resident page of a branch in one pass and keeps them in the cache until that branch changes,
+// so the first resident opened costs a few seconds and the rest open straight away.
+function residentBundle_(homeId) {
+  var c = CacheService.getScriptCache(), ver = dataVer_(homeId), mark = 'resb:' + homeId + ':' + ver;
+  if (c.get(mark)) return;
+  readTab_('Residents').filter(function (x) { return x.home_id === homeId && x.status; }).forEach(function (x) {
+    try { cachePutBig_('res:' + x.resident_id + ':' + ver, residentData_(x)); } catch (e) {}
+  });
+  c.put(mark, '1', 21600);
+}
+function residentData_(r) {
+  var residentId = r.resident_id;
+  var profile = byRes_('Profiles', residentId)[0] || null;
+  var hist = byRes_('Summaries', residentId)
     .sort(function (a, b) { return new Date(a.date) - new Date(b.date); }).slice(-30);
   var history = hist.map(function (s) { var fl = fluidNums_(s.fluid_drunk);
     return { date: fmtDate_(s.date, 'EEE d MMM'), short: fmtDate_(s.date, 'd MMM'), assessments: s.assessments, care_plans: s.care_plans, medical: s.medical,
       fluid: s.fluid_drunk ? String(s.fluid_drunk).replace(/ in last 24h/, '') : '', drunk: fl ? fl.drunk : null, target: fl ? fl.target : null,
       bowels: s.bowels, must: s.must, changes: s.changes }; });
-  var findings = readTab_('Findings').filter(function (f) { return f.resident_id === residentId; })
+  var findings = byRes_('Findings', residentId)
     .sort(function (a, b) { return new Date(b.first_seen) - new Date(a.first_seen); }).slice(0, 40).map(findingOut_);
-  var baselines = readTab_('Baselines').filter(function (b) { return b.resident_id === residentId; })
+  var baselines = byRes_('Baselines', residentId)
     .map(function (b) { return { what: b.what, set_by: b.set_by, set_on: fmtDate_(b.set_on, 'd MMM yyyy') }; });
-  var registers = readTab_('Registers').filter(function (x) { return x.resident_id === residentId; })
+  var registers = byRes_('Registers', residentId)
     .map(function (x) { return { type: x.type, title: x.title, detail: x.detail, date: x.date ? fmtDate_(x.date, 'd MMM yyyy') : '', due: x.due ? fmtDate_(x.due, 'd MMM yyyy') : '', status: x.status }; });
-  var audits = readTab_('Audits').filter(function (a) { return a.resident_id === residentId; }).map(function (a) { return auditOut_(a, {}); });
-  var avatar = (readTab_('Avatars').filter(function (a) { return a.resident_id === residentId; })[0] || {}).data_url || '';
-  var docs = readTab_('Documents').filter(function (d) { return d.resident_id === residentId; }).length;
+  var audits = byRes_('Audits', residentId).map(function (a) { return auditOut_(a, {}); });
+  var avatar = (byRes_('Avatars', residentId)[0] || {}).data_url || '';
+  var docs = byRes_('Documents', residentId).length;
   var last = hist[hist.length - 1] || {};
   return plain_({ resident: { resident_id: residentId, home_id: r.home_id, home: (findHome_(r.home_id) || {}).name, name: r.name, initials: r.initials,
       room: r.room, age: age_(r.dob), dob: r.dob ? fmtDate_(r.dob, 'd MMM yyyy') : '', admitted: r.admission_date ? fmtDate_(r.admission_date, 'd MMM yyyy') : '',
@@ -1513,8 +1574,8 @@ function saveAuditAnswers(token, auditId, answers) {
 // Every question any review has asked about this resident, from every audit and weekly review: the open ones first.
 // Answered questions are never asked again (the reviews are given them as settled), so the list shrinks week by week.
 function residentQuestions_(residentId) {
-  var audits = {}; readTab_('Audits').forEach(function (a) { if (a.resident_id === residentId) audits[a.audit_id] = a; });
-  return readTab_('AuditItems').filter(function (i) { return i.resident_id === residentId && i.type === 'question'; }).map(function (i) {
+  var audits = {}; byRes_('Audits', residentId).forEach(function (a) { audits[a.audit_id] = a; });
+  return byRes_('AuditItems', residentId).filter(function (i) { return i.type === 'question'; }).map(function (i) {
     var a = audits[i.audit_id] || {};
     return { item_id: i.item_id, audit_id: i.audit_id, text: i.text, area: i.area, evidence: i.evidence, needed: i.action || '', owner: i.owner, answer: i.answer || '',
       answered_by: i.answered_by || '', answered_on: i.answered_on ? fmtDate_(i.answered_on, 'd MMM') : '',
@@ -1539,16 +1600,24 @@ function saveClarifications_(homeId, items) {
 }
 
 // For the branch's Questions list: open questions per resident.
-function homeQuestionCounts_(homeId) {
-  var c = {};
-  readTab_('AuditItems').forEach(function (i) { if (i.home_id === homeId && i.type === 'question' && !String(i.answer || '').trim()) c[i.resident_id] = (c[i.resident_id] || 0) + 1; });
-  return c;
+// Open questions per resident, and how many were answered in the last 30 days, for one branch.
+// Kept in the cache until something in that branch changes (reading AuditItems takes seconds).
+function questionStats_(homeId) {
+  var key = 'qs:' + homeId + ':' + dataVer_(homeId), c = CacheService.getScriptCache(), hit = c.get(key);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  var open = {}, answered = 0, since = new Date(Date.now() - 30 * 86400000);
+  readTab_('AuditItems').forEach(function (i) {
+    if (i.home_id !== homeId || i.type !== 'question') return;
+    if (!String(i.answer || '').trim()) open[i.resident_id] = (open[i.resident_id] || 0) + 1;
+    else if (!i.answered_on || new Date(i.answered_on) >= since) answered++;
+  });
+  var out = { open: open, answered: answered };
+  try { c.put(key, JSON.stringify(out), 21600); } catch (e) {}
+  return out;
 }
+function homeQuestionCounts_(homeId) { return questionStats_(homeId).open; }
 // Clarifications answered at this branch in the last 30 days (for the group view).
-function homeAnsweredCount_(homeId) {
-  var since = new Date(Date.now() - 30 * 86400000);
-  return readTab_('AuditItems').filter(function (i) { return i.home_id === homeId && i.type === 'question' && String(i.answer || '').trim() && (!i.answered_on || new Date(i.answered_on) >= since); }).length;
-}
+function homeAnsweredCount_(homeId) { return questionStats_(homeId).answered; }
 // Save a resident's answers in one go (whatever review asked them). Blank ones stay open.
 function saveResidentAnswers(token, residentId, answers) {
   var r = findResident_(residentId); if (!r) throw new Error('Unknown resident');
@@ -1650,8 +1719,16 @@ function headers_(name) {
   return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
 }
 
+// Small lookup tabs (who can sign in, settings, branches) are kept in the script cache for 5 minutes,
+// so each page doesn't re-read them from the sheet. Any change made through the system clears the copy.
+var SMALL_TABS_ = { Users: 1, Config: 1, Homes: 1 };
+function smallKey_(name) { return 'tab:' + name + ':' + (CacheService.getScriptCache().get('ver:tab:' + name) || '1'); }
+
 function readTab_(name) {
   if (MEMO_['t_' + name]) return MEMO_['t_' + name];
+  if (SMALL_TABS_[name]) {
+    try { var hit = CacheService.getScriptCache().get(smallKey_(name)); if (hit) return (MEMO_['t_' + name] = JSON.parse(hit)); } catch (e) {}
+  }
   var sh = sheet_(name);
   var last = sh.getLastRow();
   if (last < 2) return (MEMO_['t_' + name] = []);
@@ -1663,10 +1740,22 @@ function readTab_(name) {
     return o;
   });
   MEMO_['t_' + name] = out;
+  if (SMALL_TABS_[name]) { try { var js = JSON.stringify(out); if (js.length < 90000) CacheService.getScriptCache().put(smallKey_(name), js, 300); } catch (e) {} }
   return out;
 }
 
-function forget_(name) { delete MEMO_['t_' + name]; }
+// Rows of a tab for one resident, using an index built once per request.
+function byRes_(name, residentId) {
+  var k = 'i_' + name;
+  if (!MEMO_[k]) { var idx = {}; readTab_(name).forEach(function (r) { (idx[r.resident_id] = idx[r.resident_id] || []).push(r); }); MEMO_[k] = idx; }
+  return MEMO_[k][residentId] || [];
+}
+
+function forget_(name) {
+  delete MEMO_['i_' + name];
+  delete MEMO_['t_' + name];
+  if (SMALL_TABS_[name]) { try { CacheService.getScriptCache().put('ver:tab:' + name, String(Date.now()), 21600); } catch (e) {} }
+}
 
 function appendRows_(name, objs) {
   if (!objs || !objs.length) return 0;
@@ -3105,6 +3194,7 @@ function $(id){ return document.getElementById(id); }
 // and shown straight away while a fresh copy loads in the background.
 function sget(k){ try { var v=sessionStorage.getItem('nb:'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
 function sput(k,v){ try { sessionStorage.setItem('nb:'+k, JSON.stringify(v)); } catch(e){ try{ sessionStorage.clear(); }catch(e2){} } }
+function dropResCache(){ try { RES_P={}; Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:res:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
 function sclear(){ try { Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function rawCall(fn, args){
@@ -3115,7 +3205,9 @@ function rawCall(fn, args){
   return fetch(API_URL, { method:'POST', body: JSON.stringify({ rpc: fn, args: args }), headers: { 'Content-Type':'text/plain;charset=utf-8' } })
     .then(function(r){ return r.json(); }).then(function(j){ if (!j.ok) throw new Error(j.error || 'Something went wrong'); return j.result; });
 }
-function call(fn){ var args=[TOKEN].concat([].slice.call(arguments,1)); return rawCall(fn, args).catch(function(e){ if(/Not signed in/i.test(e&&e.message)) { signedOut(); } throw e; }); }
+function call(fn){ var args=[TOKEN].concat([].slice.call(arguments,1)), p=rawCall(fn, args);
+  if (!/^(get|list|search|who)/.test(fn)) p=p.then(function(x){ dropResCache(); return x; });
+  return p.catch(function(e){ if(/Not signed in/i.test(e&&e.message)) { signedOut(); } throw e; }); }
 function toast(t){ var d=document.createElement('div'); d.textContent=t; d.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:5px;font-size:14px;z-index:30'; document.body.appendChild(d); setTimeout(function(){d.remove();},3500); }
 function fail(e){ $('app').innerHTML='<p class="empty">Something went wrong: '+esc(e && e.message || e)+' <a onclick="route()">Try again</a></p>'; }
 function loading(){ $('app').innerHTML='<div class="loading">Loading…</div>'; }
@@ -3447,9 +3539,13 @@ function flagsLine(r){
     .map(function(x){ return [lvl(x[0]), x[1]]; }).filter(function(x){ return x[0]; }).sort(function(a,b){ return a[0]===b[0]?0:a[0]==='r'?-1:1; });
   return '<div class="flags">'+(f.length?f.map(function(x){ return '<span class="fl '+x[0]+'" title="'+(x[0]==='r'?'Overdue or low in PCS':'Due soon in PCS')+'">'+x[1]+'</span>'; }).join(''):'<span class="sub">Nothing flagged</span>')+'</div>'; }
 // Clarifications across the group: per branch, how many questions managers still need to answer.
+// Show the last copy straight away, then refresh it quietly (never while someone is typing).
+function swrView(key, fn, draw){ var hash=location.hash, c=sget(key), shown=c?JSON.stringify(c):null;
+  if (c) draw(c); else loading();
+  call(fn).then(function(d){ sput(key, d); if (location.hash!==hash) return; if (!c || (JSON.stringify(d)!==shown && !busyTyping())) draw(d); }).catch(function(e){ if(!c) fail(e); }); }
 function clarView(){
-  navBar('clarifications'); loading();
-  call('getGroup').then(function(d){ sput('group', d);
+  navBar('clarifications');
+  swrView('group', 'getGroup', function(d){
     var H=d.homes.slice().sort(function(a,b){ return (b.clar_q||0)-(a.clar_q||0) || a.name.localeCompare(b.name); });
     var tq=H.reduce(function(t,h){ return t+(h.clar_q||0); },0), tr=H.reduce(function(t,h){ return t+(h.clar||0); },0), td=H.reduce(function(t,h){ return t+(h.clar_done||0); },0);
     var h='<h1>Clarifications</h1><div class="sub">Where PCS records disagree, managers confirm what is true and correct PCS. Answered ones drop off.</div>';
@@ -3458,7 +3554,7 @@ function clarView(){
       return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/questions\')"><span class="bn">'+esc(x.name)+'<small>'+(x.clar_q?x.clar+' resident'+(x.clar==1?'':'s'):'Nothing waiting')+(x.clar_done?' · '+x.clar_done+' answered in 30 days':'')+'</small></span>'+
         '<span class="bc">'+(x.clar_q?'<b class="a" title="Questions to answer">'+x.clar_q+'</b>':'<span class="sub">Clear</span>')+'</span></a>'; }).join('')+'</div>';
     $('app').innerHTML=h;
-  }).catch(fail);
+  });
 }
 function resCard(r, extra){
   return '<div class="person" onclick="nav(\'#/resident/'+r.resident_id+'\')">'+avatar(r.resident_id, r.name, 52)+'<div style="min-width:0"><div class="nm">'+esc(r.name)+'</div><div class="rm">Room '+esc(r.room)+(r.age?' · '+r.age:'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
@@ -3569,13 +3665,30 @@ function listView(kind){
 // ======================================================================
 // Resident
 // ======================================================================
+// Resident pages: shown at once from the last copy (or a copy fetched when the pointer went over the name),
+// then refreshed quietly. A refresh never replaces the page while someone is typing an answer.
+var RES_P={};
+function getRes(id){ if(!RES_P[id]) RES_P[id]=call('getResident', id).then(function(d){ var c=JSON.parse(JSON.stringify(d)); if(c.resident) { if(c.resident.avatar) AV[id]=c.resident.avatar; c.resident.avatar=''; } sput('res:'+id, c); setTimeout(function(){ delete RES_P[id]; }, 60000); return d; }, function(e){ delete RES_P[id]; throw e; }); return RES_P[id]; }
+function busyTyping(){ var a=document.activeElement; if(a&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return true;
+  return [].some.call(document.querySelectorAll('#app textarea, #app input[type=checkbox]'), function(t){ return t.type==='checkbox' ? t.checked!==t.defaultChecked : t.value!==t.defaultValue; }); }
 function residentView(id, tab){
-  loading();
-  call('getResident', id).then(function(d){
+  var cached=sget('res:'+id), shown=cached?JSON.stringify(cached):null;
+  if (cached) drawResident(id, tab, cached); else loading();
+  getRes(id).then(function(d){
+    if (ROUTE[0]!=='resident' || ROUTE[1]!==id || (ROUTE[2]||'today')!==tab) return;
+    var c=JSON.parse(JSON.stringify(d)); if(c.resident) c.resident.avatar='';
+    if (!cached) return drawResident(id, tab, d);
+    if (JSON.stringify(c)!==shown && !busyTyping()) drawResident(id, tab, d);
+  }).catch(function(e){ if(!cached) fail(e); });
+}
+document.addEventListener('mouseover', function(e){ var t=e.target.closest && e.target.closest('[onclick*="#/resident/"]'); if(!t) return;
+  var m=t.getAttribute('onclick').match(/#\/resident\/([^\/'"]+)/); if(m && !RES_P[m[1]] && !sget('res:'+m[1]) && TOKEN) getRes(m[1]).catch(function(){}); });
+function drawResident(id, tab, d){
+  (function(d){
     var r=d.resident; if (r.avatar) AV[id]=r.avatar;
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+'<a onclick="nav(\'#/branch/'+r.home_id+'/residents\')">'+esc(r.home)+'</a><span>›</span>'+esc(r.name)+'</div>';
     h+='<div style="display:flex;gap:18px;align-items:center;margin-top:6px">'+avatar(id, r.name, 84)+'<div><h1>'+esc(r.name)+'</h1><div class="sub">Room '+esc(r.room)+(r.age?' · '+r.age+' years':'')+(r.admitted?' · admitted '+esc(r.admitted):'')+(r.eol?' · '+esc(r.eol):'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
-      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
+      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
     var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Clarifications'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
@@ -3606,7 +3719,7 @@ function residentView(id, tab){
     }
     h+='<p class="advisory">'+esc(d.advisory)+'</p>';
     $('app').innerHTML=h;
-  }).catch(fail);
+  })(d);
 }
 // One resident's clarifications: every open one from every review. Answer or tick each, then Save. When none are left the tab goes.
 function questionsHtml(qs, id, homeId){
@@ -3652,8 +3765,7 @@ function stateText(s){ var c=colourOf(s); if(!c) return '<span class="sub">–</
 // ---------- Audits hub: every branch, whole-location audits, recent audits ----------
 var THEMES={'CP-CONTRA':'Care plans contradict each other','CP-COPY':'Reviews copied, not evaluated','CP-STALE':'Plan out of date or missing','RA':'Risk assessments','MCA-GAP':'Restriction with no MCA','MCA-QUAL':'Poor-quality MCA','LPA':'LPA not recorded properly','DOLS':'DoLS','MED':'Medicines','ESC':'Not escalated','NUT':'Nutrition and hydration','SKIN':'Skin and repositioning','PHOTO':'Photos and ID','MH':'Moving and handling','BEH':'Behaviour','SAFE':'Safeguarding','INC':'Incidents and accidents','FUND':'Funding and 1:1','REC':'Record keeping','REV':'Reviews'};
 function auditsHub(){
-  loading();
-  call('getAuditsOverview').then(function(d){
+  swrView('aov', 'getAuditsOverview', function(d){
     var h='<h1>Audits</h1>';
     h+='<div class="cards3">'+d.homes.map(function(x){ var pc=x.residents?Math.round(100*x.audited/x.residents):0;
       return '<div class="card hcard"><div class="hc-top"><b>'+esc(x.name)+'</b>'+(x.open_urgent?badge('urgent',x.open_urgent+' urgent open'):'')+'</div>'+
@@ -3664,13 +3776,15 @@ function auditsHub(){
       return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+(/requested|in progress/.test(a.status)?'<span class="sub">In progress</span>':'Ready')+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
     h+='<div id="grp_sum"></div>';
     $('app').innerHTML=h;
-    call('getGroupAuditSummary').then(function(g){ if(!g.rows.length||!$('grp_sum')) return;
+    var gs=sget('gas'), drawGs=function(g){ if(!g.rows.length||!$('grp_sum')) return;
       var cell=function(c){ if(c.pct===null) return '<td class="sub">–</td>'; var d=c.prev===null?'':c.pct>c.prev?' ▲':c.pct<c.prev?' ▼':'';
         return '<td'+(c.systemic?' style="color:var(--action);font-weight:600"':'')+'>'+c.pct+'%'+d+'</td>'; };
       $('grp_sum').innerHTML='<details class="restbox"><summary>Themes across the group <span class="sub">'+g.rows.length+'</span></summary><div class="sub" style="margin-bottom:8px">Share of audited residents with each theme. A third or more is a home-wide problem.</div><div style="overflow-x:auto"><table><tr><th>Theme</th>'+g.homes.map(function(x){ return '<th class="nw">'+esc(x.name)+'</th>'; }).join('')+'</tr>'+
         g.rows.map(function(r){ return '<tr><td><b style="font-weight:500">'+esc(THEMES[r.theme]||r.theme)+'</b>'+(r.systemic_homes>1?' '+badge('urgent','Group-level'):'')+'</td>'+r.homes.map(cell).join('')+'</tr>'; }).join('')+'</table></div></details>';
-    }).catch(function(){});
-  }).catch(fail);
+    };
+    if (gs) drawGs(gs);
+    call('getGroupAuditSummary').then(function(g){ sput('gas', g); if (!gs || JSON.stringify(g)!==JSON.stringify(gs)) drawGs(g); }).catch(function(){});
+  });
 }
 function auditHome(id){ var name=((HOMES.filter(function(h){ return h.home_id===id; })[0])||{}).name||'this branch';
   if(!confirm('Audit every resident at '+name+' who has not had an audit in the last 90 days? Each one takes the AI a while; they appear here as they finish.')) return;
@@ -3902,7 +4016,7 @@ function auditItem(itemId, answer, status){ call('saveAuditAnswer', itemId, answ
 // ======================================================================
 // Managers (accounts) and password
 // ======================================================================
-function managersView(){ loading(); call('listPeople').then(managers).catch(fail); }
+function managersView(){ swrView('people', 'listPeople', managers); }
 function managers(d){
   var h='<h1>Managers</h1><div class="sub">Branch managers see their own branch only.</div>';
   h+='<h2>Add a manager or admin</h2><div class="card"><div class="actions" style="margin:0">'+

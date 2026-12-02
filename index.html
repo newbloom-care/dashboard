@@ -287,6 +287,7 @@ function $(id){ return document.getElementById(id); }
 // and shown straight away while a fresh copy loads in the background.
 function sget(k){ try { var v=sessionStorage.getItem('nb:'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
 function sput(k,v){ try { sessionStorage.setItem('nb:'+k, JSON.stringify(v)); } catch(e){ try{ sessionStorage.clear(); }catch(e2){} } }
+function dropResCache(){ try { RES_P={}; Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:res:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
 function sclear(){ try { Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function rawCall(fn, args){
@@ -297,7 +298,9 @@ function rawCall(fn, args){
   return fetch(API_URL, { method:'POST', body: JSON.stringify({ rpc: fn, args: args }), headers: { 'Content-Type':'text/plain;charset=utf-8' } })
     .then(function(r){ return r.json(); }).then(function(j){ if (!j.ok) throw new Error(j.error || 'Something went wrong'); return j.result; });
 }
-function call(fn){ var args=[TOKEN].concat([].slice.call(arguments,1)); return rawCall(fn, args).catch(function(e){ if(/Not signed in/i.test(e&&e.message)) { signedOut(); } throw e; }); }
+function call(fn){ var args=[TOKEN].concat([].slice.call(arguments,1)), p=rawCall(fn, args);
+  if (!/^(get|list|search|who)/.test(fn)) p=p.then(function(x){ dropResCache(); return x; });
+  return p.catch(function(e){ if(/Not signed in/i.test(e&&e.message)) { signedOut(); } throw e; }); }
 function toast(t){ var d=document.createElement('div'); d.textContent=t; d.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:5px;font-size:14px;z-index:30'; document.body.appendChild(d); setTimeout(function(){d.remove();},3500); }
 function fail(e){ $('app').innerHTML='<p class="empty">Something went wrong: '+esc(e && e.message || e)+' <a onclick="route()">Try again</a></p>'; }
 function loading(){ $('app').innerHTML='<div class="loading">Loading…</div>'; }
@@ -629,9 +632,13 @@ function flagsLine(r){
     .map(function(x){ return [lvl(x[0]), x[1]]; }).filter(function(x){ return x[0]; }).sort(function(a,b){ return a[0]===b[0]?0:a[0]==='r'?-1:1; });
   return '<div class="flags">'+(f.length?f.map(function(x){ return '<span class="fl '+x[0]+'" title="'+(x[0]==='r'?'Overdue or low in PCS':'Due soon in PCS')+'">'+x[1]+'</span>'; }).join(''):'<span class="sub">Nothing flagged</span>')+'</div>'; }
 // Clarifications across the group: per branch, how many questions managers still need to answer.
+// Show the last copy straight away, then refresh it quietly (never while someone is typing).
+function swrView(key, fn, draw){ var hash=location.hash, c=sget(key), shown=c?JSON.stringify(c):null;
+  if (c) draw(c); else loading();
+  call(fn).then(function(d){ sput(key, d); if (location.hash!==hash) return; if (!c || (JSON.stringify(d)!==shown && !busyTyping())) draw(d); }).catch(function(e){ if(!c) fail(e); }); }
 function clarView(){
-  navBar('clarifications'); loading();
-  call('getGroup').then(function(d){ sput('group', d);
+  navBar('clarifications');
+  swrView('group', 'getGroup', function(d){
     var H=d.homes.slice().sort(function(a,b){ return (b.clar_q||0)-(a.clar_q||0) || a.name.localeCompare(b.name); });
     var tq=H.reduce(function(t,h){ return t+(h.clar_q||0); },0), tr=H.reduce(function(t,h){ return t+(h.clar||0); },0), td=H.reduce(function(t,h){ return t+(h.clar_done||0); },0);
     var h='<h1>Clarifications</h1><div class="sub">Where PCS records disagree, managers confirm what is true and correct PCS. Answered ones drop off.</div>';
@@ -640,7 +647,7 @@ function clarView(){
       return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/questions\')"><span class="bn">'+esc(x.name)+'<small>'+(x.clar_q?x.clar+' resident'+(x.clar==1?'':'s'):'Nothing waiting')+(x.clar_done?' · '+x.clar_done+' answered in 30 days':'')+'</small></span>'+
         '<span class="bc">'+(x.clar_q?'<b class="a" title="Questions to answer">'+x.clar_q+'</b>':'<span class="sub">Clear</span>')+'</span></a>'; }).join('')+'</div>';
     $('app').innerHTML=h;
-  }).catch(fail);
+  });
 }
 function resCard(r, extra){
   return '<div class="person" onclick="nav(\'#/resident/'+r.resident_id+'\')">'+avatar(r.resident_id, r.name, 52)+'<div style="min-width:0"><div class="nm">'+esc(r.name)+'</div><div class="rm">Room '+esc(r.room)+(r.age?' · '+r.age:'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
@@ -751,13 +758,30 @@ function listView(kind){
 // ======================================================================
 // Resident
 // ======================================================================
+// Resident pages: shown at once from the last copy (or a copy fetched when the pointer went over the name),
+// then refreshed quietly. A refresh never replaces the page while someone is typing an answer.
+var RES_P={};
+function getRes(id){ if(!RES_P[id]) RES_P[id]=call('getResident', id).then(function(d){ var c=JSON.parse(JSON.stringify(d)); if(c.resident) { if(c.resident.avatar) AV[id]=c.resident.avatar; c.resident.avatar=''; } sput('res:'+id, c); setTimeout(function(){ delete RES_P[id]; }, 60000); return d; }, function(e){ delete RES_P[id]; throw e; }); return RES_P[id]; }
+function busyTyping(){ var a=document.activeElement; if(a&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) return true;
+  return [].some.call(document.querySelectorAll('#app textarea, #app input[type=checkbox]'), function(t){ return t.type==='checkbox' ? t.checked!==t.defaultChecked : t.value!==t.defaultValue; }); }
 function residentView(id, tab){
-  loading();
-  call('getResident', id).then(function(d){
+  var cached=sget('res:'+id), shown=cached?JSON.stringify(cached):null;
+  if (cached) drawResident(id, tab, cached); else loading();
+  getRes(id).then(function(d){
+    if (ROUTE[0]!=='resident' || ROUTE[1]!==id || (ROUTE[2]||'today')!==tab) return;
+    var c=JSON.parse(JSON.stringify(d)); if(c.resident) c.resident.avatar='';
+    if (!cached) return drawResident(id, tab, d);
+    if (JSON.stringify(c)!==shown && !busyTyping()) drawResident(id, tab, d);
+  }).catch(function(e){ if(!cached) fail(e); });
+}
+document.addEventListener('mouseover', function(e){ var t=e.target.closest && e.target.closest('[onclick*="#/resident/"]'); if(!t) return;
+  var m=t.getAttribute('onclick').match(/#\/resident\/([^\/'"]+)/); if(m && !RES_P[m[1]] && !sget('res:'+m[1]) && TOKEN) getRes(m[1]).catch(function(){}); });
+function drawResident(id, tab, d){
+  (function(d){
     var r=d.resident; if (r.avatar) AV[id]=r.avatar;
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+'<a onclick="nav(\'#/branch/'+r.home_id+'/residents\')">'+esc(r.home)+'</a><span>›</span>'+esc(r.name)+'</div>';
     h+='<div style="display:flex;gap:18px;align-items:center;margin-top:6px">'+avatar(id, r.name, 84)+'<div><h1>'+esc(r.name)+'</h1><div class="sub">Room '+esc(r.room)+(r.age?' · '+r.age+' years':'')+(r.admitted?' · admitted '+esc(r.admitted):'')+(r.eol?' · '+esc(r.eol):'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
-      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
+      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
     var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Clarifications'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
@@ -788,7 +812,7 @@ function residentView(id, tab){
     }
     h+='<p class="advisory">'+esc(d.advisory)+'</p>';
     $('app').innerHTML=h;
-  }).catch(fail);
+  })(d);
 }
 // One resident's clarifications: every open one from every review. Answer or tick each, then Save. When none are left the tab goes.
 function questionsHtml(qs, id, homeId){
@@ -834,8 +858,7 @@ function stateText(s){ var c=colourOf(s); if(!c) return '<span class="sub">–</
 // ---------- Audits hub: every branch, whole-location audits, recent audits ----------
 var THEMES={'CP-CONTRA':'Care plans contradict each other','CP-COPY':'Reviews copied, not evaluated','CP-STALE':'Plan out of date or missing','RA':'Risk assessments','MCA-GAP':'Restriction with no MCA','MCA-QUAL':'Poor-quality MCA','LPA':'LPA not recorded properly','DOLS':'DoLS','MED':'Medicines','ESC':'Not escalated','NUT':'Nutrition and hydration','SKIN':'Skin and repositioning','PHOTO':'Photos and ID','MH':'Moving and handling','BEH':'Behaviour','SAFE':'Safeguarding','INC':'Incidents and accidents','FUND':'Funding and 1:1','REC':'Record keeping','REV':'Reviews'};
 function auditsHub(){
-  loading();
-  call('getAuditsOverview').then(function(d){
+  swrView('aov', 'getAuditsOverview', function(d){
     var h='<h1>Audits</h1>';
     h+='<div class="cards3">'+d.homes.map(function(x){ var pc=x.residents?Math.round(100*x.audited/x.residents):0;
       return '<div class="card hcard"><div class="hc-top"><b>'+esc(x.name)+'</b>'+(x.open_urgent?badge('urgent',x.open_urgent+' urgent open'):'')+'</div>'+
@@ -846,13 +869,15 @@ function auditsHub(){
       return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+(/requested|in progress/.test(a.status)?'<span class="sub">In progress</span>':'Ready')+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
     h+='<div id="grp_sum"></div>';
     $('app').innerHTML=h;
-    call('getGroupAuditSummary').then(function(g){ if(!g.rows.length||!$('grp_sum')) return;
+    var gs=sget('gas'), drawGs=function(g){ if(!g.rows.length||!$('grp_sum')) return;
       var cell=function(c){ if(c.pct===null) return '<td class="sub">–</td>'; var d=c.prev===null?'':c.pct>c.prev?' ▲':c.pct<c.prev?' ▼':'';
         return '<td'+(c.systemic?' style="color:var(--action);font-weight:600"':'')+'>'+c.pct+'%'+d+'</td>'; };
       $('grp_sum').innerHTML='<details class="restbox"><summary>Themes across the group <span class="sub">'+g.rows.length+'</span></summary><div class="sub" style="margin-bottom:8px">Share of audited residents with each theme. A third or more is a home-wide problem.</div><div style="overflow-x:auto"><table><tr><th>Theme</th>'+g.homes.map(function(x){ return '<th class="nw">'+esc(x.name)+'</th>'; }).join('')+'</tr>'+
         g.rows.map(function(r){ return '<tr><td><b style="font-weight:500">'+esc(THEMES[r.theme]||r.theme)+'</b>'+(r.systemic_homes>1?' '+badge('urgent','Group-level'):'')+'</td>'+r.homes.map(cell).join('')+'</tr>'; }).join('')+'</table></div></details>';
-    }).catch(function(){});
-  }).catch(fail);
+    };
+    if (gs) drawGs(gs);
+    call('getGroupAuditSummary').then(function(g){ sput('gas', g); if (!gs || JSON.stringify(g)!==JSON.stringify(gs)) drawGs(g); }).catch(function(){});
+  });
 }
 function auditHome(id){ var name=((HOMES.filter(function(h){ return h.home_id===id; })[0])||{}).name||'this branch';
   if(!confirm('Audit every resident at '+name+' who has not had an audit in the last 90 days? Each one takes the AI a while; they appear here as they finish.')) return;
@@ -1084,7 +1109,7 @@ function auditItem(itemId, answer, status){ call('saveAuditAnswer', itemId, answ
 // ======================================================================
 // Managers (accounts) and password
 // ======================================================================
-function managersView(){ loading(); call('listPeople').then(managers).catch(fail); }
+function managersView(){ swrView('people', 'listPeople', managers); }
 function managers(d){
   var h='<h1>Managers</h1><div class="sub">Branch managers see their own branch only.</div>';
   h+='<h2>Add a manager or admin</h2><div class="card"><div class="actions" style="margin:0">'+
