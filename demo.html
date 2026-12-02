@@ -1371,7 +1371,17 @@ function flushMetrics_() {
 function getGroup(token) {
   var u = currentUser_(token); if (!u) throw new Error('Not signed in');
   logAccess_(u.email, 'view group', '', '', '');
-  var homes = allowedHomes_(u).map(function (h) {
+  var mine = allowedHomes_(u);
+  var homes = memoFor_('group', mine.map(function (h) { return h.home_id; }), function () { return groupHomes_(mine); });
+  var eye = [];
+  homes.forEach(function (h) { eye = eye.concat(h.urgent || []); delete h.urgent; });
+  return plain_({ user: { name: u.name, role: isAdmin_(u) ? 'admin' : 'manager' }, homes: homes, eye: eye,
+    pcs: isAdmin_(u) ? pcsSession_() : null,
+    urgent_rules: URGENT_RULES_, advisory: ADVISORY, now: fmtDate_(new Date(), 'EEE d MMM, HH:mm') });
+}
+// The branch rows of the group page (cached until a branch changes).
+function groupHomes_(mine) {
+  var homes = mine.map(function (h) {
     var s = homeSnapshot_(h.home_id);
     var qc = homeQuestionCounts_(h.home_id), qa = homeAnsweredCount_(h.home_id);
     return { home_id: h.home_id, name: h.name, kpi: s.kpi, run: s.run, reviewed: s.reviewed, series: s.series, clar: Object.keys(qc).length,
@@ -1379,11 +1389,7 @@ function getGroup(token) {
       urgent: s.findings.filter(function (f) { return f.level === 'urgent'; }).map(function (f) { f.home = h.name; f.home_id = h.home_id; return f; }) };
   });
   flushMetrics_();
-  var eye = [];
-  homes.forEach(function (h) { eye = eye.concat(h.urgent); delete h.urgent; });
-  return plain_({ user: { name: u.name, role: isAdmin_(u) ? 'admin' : 'manager' }, homes: homes, eye: eye,
-    pcs: isAdmin_(u) ? pcsSession_() : null,
-    urgent_rules: URGENT_RULES_, advisory: ADVISORY, now: fmtDate_(new Date(), 'EEE d MMM, HH:mm') });
+  return plain_(homes);
 }
 
 function getBranch(token, homeId) {
@@ -1426,13 +1432,25 @@ function searchResidents(token, q) {
 }
 
 // ---------- one resident ----------
+// Which branch a resident belongs to, without reading the whole Residents tab each time.
+function homeOfResident_(residentId) {
+  var c = CacheService.getScriptCache(), m = null;
+  try { m = JSON.parse(c.get('rhome') || 'null'); } catch (e) {}
+  if (!m || !m[residentId]) {
+    m = {}; readTab_('Residents').forEach(function (x) { m[x.resident_id] = x.home_id; });
+    try { c.put('rhome', JSON.stringify(m), 3600); } catch (e) {}
+  }
+  return m[residentId] || '';
+}
 function getResident(token, residentId) {
+  var homeId = homeOfResident_(residentId);
+  if (!homeId) throw new Error('Unknown resident');
+  var u = mustSee_(token, homeId);
+  logAccess_(u.email, 'view resident', homeId, residentId, '');
+  var hit = cacheGetBig_('res:' + residentId + ':' + dataVer_(homeId));
+  if (hit) return hit;
   var r = findResident_(residentId);
   if (!r) throw new Error('Unknown resident');
-  var u = mustSee_(token, r.home_id);
-  logAccess_(u.email, 'view resident', r.home_id, residentId, '');
-  var hit = cacheGetBig_('res:' + residentId + ':' + dataVer_(r.home_id));
-  if (hit) return hit;
   residentBundle_(r.home_id);
   return cacheGetBig_('res:' + residentId + ':' + dataVer_(r.home_id)) || residentData_(r);
 }
@@ -3421,6 +3439,8 @@ function renderGroup(d){
   Promise.all(HOMES.map(function(x){ return fetchBranch(x.home_id).catch(function(){ return null; }); })).then(function(all){
     window.__TD=[]; all.filter(Boolean).forEach(function(b){ b.findings.forEach(function(f){ f.home_id=b.home.home_id; f.home=b.home.name; window.__TD.push(f); }); });
     todoRender(window.__TDF||'now');
+    // then quietly fetch the other main pages so they open at once
+    if (!window.__PF) { window.__PF=1; [['aov','getAuditsOverview'],['gas','getGroupAuditSummary']].forEach(function(x){ if(!sget(x[0])) call(x[1]).then(function(d){ sput(x[0], d); }).catch(function(){}); }); }
   });
 }
 var RANK={urgent:0,action:1,watch:2};

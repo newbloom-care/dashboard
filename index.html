@@ -514,6 +514,8 @@ function renderGroup(d){
   Promise.all(HOMES.map(function(x){ return fetchBranch(x.home_id).catch(function(){ return null; }); })).then(function(all){
     window.__TD=[]; all.filter(Boolean).forEach(function(b){ b.findings.forEach(function(f){ f.home_id=b.home.home_id; f.home=b.home.name; window.__TD.push(f); }); });
     todoRender(window.__TDF||'now');
+    // then quietly fetch the other main pages so they open at once
+    if (!window.__PF) { window.__PF=1; [['aov','getAuditsOverview'],['gas','getGroupAuditSummary']].forEach(function(x){ if(!sget(x[0])) call(x[1]).then(function(d){ sput(x[0], d); }).catch(function(){}); }); }
   });
 }
 var RANK={urgent:0,action:1,watch:2};
