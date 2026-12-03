@@ -239,6 +239,8 @@
   .alert .line { padding-top:13px; padding-bottom:13px; border-radius:inherit; } .alert .line:hover { background:rgba(0,0,0,.02); }
   .tiles.two-t { grid-template-columns:repeat(2,minmax(0,1fr)); }
   body.homefit main { padding-bottom:0 !important; } body.homefit main .pagewrap { padding-top:22px !important; padding-bottom:0 !important; }
+  .formhelp { display:grid; grid-template-columns:200px 1fr; gap:6px 14px; margin:8px 0 0; font-size:13.5px; } .formhelp dt { font-weight:500; } .formhelp dd { margin:0; color:var(--ink2); }
+  .howau { margin:6px 0 14px; max-width:760px; line-height:1.5; }
   .fit { display:flex; flex-direction:column; gap:16px; min-height:0; } .fit .fithd h1.hello { font-size:clamp(28px,2.8vw,40px); margin:0 0 4px; }
   .fit .tiles.four { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:0; } .fit .tiles.four > span { display:contents; }
   .fit .two { flex:1; min-height:0; margin-top:0; align-items:stretch; } .fit section { display:flex; flex-direction:column; min-height:0; }
@@ -752,6 +754,18 @@ function bRegisters(d, sub){
     return '<tr'+(r.resident_id?' class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"':'')+'><td class="nw">'+esc(r.name||'')+'</td><td><b>'+esc(r.title)+'</b><div class="sub">'+esc(r.detail)+'</div></td><td class="nw">'+esc(r.date)+'</td><td class="nw">'+esc(r.due)+
       (r.due_days!==null&&r.due_days!==undefined?(r.due_days<0?' '+badge('urgent','passed'):r.due_days===0?' '+badge('action','today'):r.due_days<=30?' '+badge('watch',r.due_days+(r.due_days===1?' day':' days')):''):'')+'</td><td>'+esc(r.status)+'</td></tr>'; }).join('')+'</table>';
 }
+var FORM_HELP={
+  'Resident':'The resident this row is about. Click a row to open their page.',
+  'Fluid target met':'Whether the resident drank their daily fluid target in PCS yesterday (amount drunk / target).',
+  'Fluids offered':'How much fluid was offered in PCS, so you can see if a low total was refusal or not being offered.',
+  'Missed Must do':'Care tasks that PCS marks as "Must do" (for example a fluid round, medicine check or personal care) that were due in the last day and not recorded as done.',
+  'Reposition':'Repositioning (turns) that were due on the resident\'s plan but not recorded. N/A means repositioning is not part of their plan.',
+  'Outstanding items':'Reviews and assessments that PCS shows as overdue for this resident.',
+  'Accidents/incidents':'Any accident or incident recorded for this resident in the last day and a half.',
+  'Daily wash':'Whether a wash or personal care was recorded in the notes today.',
+  'Pad check (4 in 24h)':'How many continence (pad) checks were recorded in the last 24 hours. Four or more is the expected minimum.',
+  'Observations (date of last)':'The date of the most recent set of observations (temperature, pulse, blood pressure and so on) in the notes.'
+};
 function bForms(d){
   // only forms in the template layout (an early version of the nightly run posted some in the wrong layout)
   d=Object.assign({}, d, { trackers: d.trackers.filter(function(t){ try { var j=JSON.parse(t.json), r=(j.rows||[])[0], c=j.columns||[]; return !r || !c.length || c.every(function(k){ return k in r; }); } catch(e){ return false; } }) });
@@ -759,9 +773,15 @@ function bForms(d){
   return d.trackers.map(function(t){ var data={}; try{ data=JSON.parse(t.json); }catch(e){}
     var rows=data.rows||[], cols=data.columns||(rows[0]?Object.keys(rows[0]):[]);
     var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(wordUrl(t.docx_link))+'" style="text-transform:none;letter-spacing:0">Download Word file</a>':'')+'</h2>';
-    var byRoom={}; d.residents.forEach(function(x){ byRoom[String(x.room)]=x.resident_id; });
-    h+='<table><tr>'+cols.map(function(c){return '<th>'+esc(c)+'</th>';}).join('')+'</tr>'+rows.map(function(r){ var rid=byRoom[String(r['Room number']||r.Room||'')]; return '<tr'+(rid?' class="click" onclick="nav(\'#/resident/'+rid+'\')"':'')+'>'+cols.map(function(c){ var v=r[c]; var bad=(/^(✗|No\b)/.test(String(v))||/missed|overdue/i.test(String(v)));
+    // match each row to the right resident by room AND initials (two residents can share a room number)
+    var norm=function(x){ return String(x||'').replace(/[^a-z]/gi,'').toUpperCase(); }, byKey={}, byRoom={};
+    d.residents.forEach(function(x){ byKey[String(x.room)+'|'+norm(x.initials||initials(x.name))]=x; (byRoom[String(x.room)]=byRoom[String(x.room)]||[]).push(x); });
+    var who=function(r){ var room=String(r['Room number']||r.Room||''); var k=byKey[room+'|'+norm(r.Resident)]; if(k) return k; var l=byRoom[room]||[]; return l.length===1?l[0]:null; };
+    h+='<table><tr>'+cols.map(function(c){return '<th'+(FORM_HELP[c]?' data-tip="'+esc(FORM_HELP[c])+'" style="cursor:help"':'')+'>'+esc(c)+'</th>';}).join('')+'</tr>'+rows.map(function(r){ var x=who(r), rid=x&&x.resident_id; return '<tr'+(rid?' class="click" onclick="nav(\'#/resident/'+rid+'\')"':'')+'>'+cols.map(function(c){ var v=r[c]; var bad=(/^(✗|No\b)/.test(String(v))||/missed|overdue/i.test(String(v)));
+      if (c==='Resident' && x && x.name) return '<td><b style="font-weight:500">'+esc(x.name)+'</b></td>';
       return '<td'+(bad?' style="color:#9a4a1f;font-weight:700"':'')+'>'+esc(v)+'</td>'; }).join('')+'</tr>'; }).join('')+'</table>';
+    var helpCols=cols.filter(function(c){ return FORM_HELP[c]; });
+    if (helpCols.length) h+='<details class="restbox" style="margin-top:10px"><summary>What the columns mean</summary><dl class="formhelp">'+helpCols.map(function(c){ return '<dt>'+esc(c)+'</dt><dd>'+esc(FORM_HELP[c])+'</dd>'; }).join('')+'</dl></details>';
     if(data.results) h+='<p class="sub" style="margin-top:10px"><b>Results</b><br>'+esc(data.results)+'</p>';
     if((data.actions||[]).length) h+='<p class="sub"><b>Actions</b></p><ol class="sub" style="margin-top:0">'+data.actions.map(function(a){ return '<li>'+esc(a.action||a)+'</li>'; }).join('')+'</ol>';
     if(t.trends) h+='<p class="sub"><b>Trends</b><br>'+esc(t.trends)+'</p>';
@@ -849,7 +869,7 @@ function drawResident(id, tab, d){
     var r=d.resident; if (r.avatar) AV[id]=r.avatar;
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+'<a onclick="nav(\'#/branch/'+r.home_id+'/residents\')">'+esc(r.home)+'</a><span>›</span>'+esc(r.name)+'</div>';
     h+='<div style="display:flex;gap:18px;align-items:center;margin-top:6px">'+avatar(id, r.name, 84)+'<div><h1>'+esc(r.name)+'</h1><div class="sub">Room '+esc(r.room)+(r.age?' · '+r.age+' years':'')+(r.admitted?' · admitted '+esc(r.admitted):'')+(r.eol?' · '+esc(r.eol):'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
-      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
+      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Audit next</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
     var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['profile','Clinical profile'],['records','Registers & audits']]);
@@ -927,12 +947,12 @@ function stateText(s){ var c=colourOf(s); if(!c) return '<span class="sub">–</
 var THEMES={'CP-CONTRA':'Care plans contradict each other','CP-COPY':'Reviews copied, not evaluated','CP-STALE':'Plan out of date or missing','RA':'Risk assessments','MCA-GAP':'Restriction with no MCA','MCA-QUAL':'Poor-quality MCA','LPA':'LPA not recorded properly','DOLS':'DoLS','MED':'Medicines','ESC':'Not escalated','NUT':'Nutrition and hydration','SKIN':'Skin and repositioning','PHOTO':'Photos and ID','MH':'Moving and handling','BEH':'Behaviour','SAFE':'Safeguarding','INC':'Incidents and accidents','FUND':'Funding and 1:1','REC':'Record keeping','REV':'Reviews'};
 function auditsHub(){
   swrView('aov', 'getAuditsOverview', function(d){
-    var h='<h1>Audits</h1><div class="sub">'+(d.waiting?d.waiting+' audits waiting. About '+d.per_night+' are completed each night, highest-risk residents first'+(d.nights>1?' (around '+d.nights+' nights to clear the list)':'')+'.':'No audits waiting.')+'</div>';
+    var h='<h1>Audits</h1><div class="sub">Every resident is audited automatically about every 90 days, highest-risk residents first. To move someone to the front, open their page and choose "Audit next".</div><div class="sub" style="margin-top:4px">'+(d.waiting?d.waiting+' audits waiting · about '+d.per_night+' completed each night'+(d.nights>1?' · around '+d.nights+' nights to clear the list':'')+'.':'No audits waiting.')+'</div>';
     h+='<div class="cards3">'+d.homes.map(function(x){ var pc=x.residents?Math.round(100*x.audited/x.residents):0;
       return '<div class="card hcard"><div class="hc-top"><b>'+esc(x.name)+'</b>'+(x.open_urgent?badge('urgent',x.open_urgent+' urgent open'):'')+'</div>'+
         '<div class="big">'+x.audited+'<span> of '+x.residents+' residents audited</span></div><div class="bar"><i style="width:'+pc+'%"></i></div>'+
         '<div class="sub" style="margin:6px 0 12px">Last 90 days'+(x.pending?' · '+x.pending+' waiting':'')+'</div>'+
-        '<div class="actions" style="margin-top:0"><button class="primary" onclick="auditHome(\''+x.home_id+'\')">Audit this location</button><a class="btn" onclick="nav(\'#/audits/'+x.home_id+'\')">Location report</a></div></div>'; }).join('')+'</div>';
+        '<div class="actions" style="margin-top:0"><a class="btn" onclick="nav(\'#/audits/'+x.home_id+'\')">Location report</a></div></div>'; }).join('')+'</div>';
     h+='<h2>Recent audits</h2>'+(d.recent.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Status</th><th>Findings</th><th class="hide-sm">Requested</th></tr>'+d.recent.map(function(a){
       return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+auditStatus(a.status)+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
     h+='<div id="grp_sum"></div>';
@@ -994,7 +1014,7 @@ function wordFromPage(){
   if (window.claude && window.claude.use) window.claude.use('downloads').then(function(d){ return d ? d.save({filename:fn, data:'﻿'+html}) : plain(); }).catch(function(){ plain(); });
   else plain();
 }
-function askAudit(id){ call('requestAudit', id).then(function(r){ Object.keys(BR).forEach(function(k){BR[k].t=0;}); nav('#/audit/'+r.audit_id); }).catch(function(e){ toast(e.message); }); }
+function askAudit(id){ call('requestAudit', id).then(function(r){ toast(r.already?'Moved to the front of the audit list':'Added to the front of the audit list'); Object.keys(BR).forEach(function(k){BR[k].t=0;}); nav('#/audit/'+r.audit_id); }).catch(function(e){ toast(e.message); }); }
 function uploadPhoto(id, input){
   var f=input.files && input.files[0]; if(!f) return;
   var img=new Image(); img.onload=function(){ var c=document.createElement('canvas'), W=120, H=140; c.width=W; c.height=H;
@@ -1103,7 +1123,9 @@ function auditChecklist(a){
     (!files.length&&a.docx_link?'<a href="'+esc(wordUrl(a.docx_link))+'">Audit report <span class="sub">Word</span></a>':'')+
     '<a onclick="nav(\'#/audit/'+a.audit_id+'/full\')">Full report on screen</a><a onclick="nav(\'#/resident/'+a.resident_id+'/today\')">'+esc(firstName)+'\'s page</a></div></details></div>';
   var main=stage2?[].concat(urgent,outs,plan,important,mca,minor):urgent, all=main.length+qs.length, done=main.filter(isDone).length+(qs.length-openQ.length);
-  h+='<div id="prog" class="progw"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+done+' of '+all+' done</span></div>';
+  h+='<div id="prog" class="progw" data-act="'+(stage2?'actions':'urgent actions')+'"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+progText(main.filter(isDone).length, main.length, qs.length-openQ.length, qs.length, stage2?'actions':'urgent actions')+'</span></div>';
+  h+='<div class="sub howau noprint">'+(stage2?'This is the follow-up audit: it checks whether PCS now matches the answers staff gave. Tick each action as it is put right.'
+    :'How this works: the system read '+esc(firstName)+'\'s whole care record in PCS. Fix anything under "Do today" and tick it off, then answer the questions only staff can answer. Once every question is answered, a follow-up audit runs overnight and writes the final report.')+'</div>';
   if (a.summary){ var s=String(a.summary), cut=s.search(/[.!?]\s/); var lead=cut>0&&cut<260?s.slice(0,cut+1):s.slice(0,240)+(s.length>240?'…':'');
     h+='<div class="card lead">'+esc(lead)+(s.length>lead.length||pos.length?'<details class="more2"><summary>Read more</summary><p>'+esc(s)+'</p>'+(pos.length?'<b style="font-weight:500">Done well</b><ul>'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul>':'')+'</details>':'')+'</div>'; }
   var n=0, step=function(title, sub){ n++; return '<div class="stephd"><b>'+n+'</b><div>'+title+(sub?'<div class="sub" style="font-weight:400;font-size:13px">'+sub+'</div>':'')+'</div></div>'; };
@@ -1128,8 +1150,15 @@ function auditChecklist(a){
   if (corr.length) h+='<details class="restbox"><summary>Put right since the first audit <span class="sub">'+corr.length+'</span></summary><ul>'+corr.map(function(i){ return '<li>'+esc(i.text)+(i.evidence?' <span class="sub">'+esc(i.evidence)+'</span>':'')+'</li>'; }).join('')+'</ul></details>';
   return h+'<p class="advisory">AI-generated, advisory only. Check against the PCS record before acting.</p>';
 }
-function updProg(){ var all=document.querySelectorAll('#app .ck:not(.x), #app .cq').length, d=document.querySelectorAll('#app .ck.done:not(.x), #app .cq.done').length, p=$('prog');
-  if(p){ p.querySelector('i').style.width=(all?Math.round(100*d/all):100)+'%'; p.querySelector('span').textContent=d+' of '+all+' done'; } }
+// "1 of 2 questions answered · 0 of 3 urgent actions done": says what the numbers count, not just "0 of 5 done".
+function progText(ad, at, qd, qt, label){ var p=[];
+  if (qt) p.push(qd+' of '+qt+' question'+(qt==1?'':'s')+' answered');
+  if (at) p.push(ad+' of '+at+' '+(at==1?label.replace(/s$/,''):label)+' done');
+  return p.length ? p.join(' · ') : 'Nothing for staff to do'; }
+function updProg(){ var p=$('prog'); if(!p) return;
+  var at=document.querySelectorAll('#app .ck:not(.x)').length, ad=document.querySelectorAll('#app .ck.done:not(.x)').length,
+      qt=document.querySelectorAll('#app .cq').length, qd=document.querySelectorAll('#app .cq.done').length, all=at+qt, d=ad+qd;
+  p.querySelector('i').style.width=(all?Math.round(100*d/all):100)+'%'; p.querySelector('span').textContent=progText(ad, at, qd, qt, p.getAttribute('data-act')||'actions'); }
 function tickItem(id, cb){ var row=$('ck_'+id); if(row) row.classList.toggle('done', cb.checked); updProg();
   call('saveAuditAnswer', id, null, cb.checked?'done – check PCS':'open').then(function(){ Object.keys(BR).forEach(function(k){BR[k].t=0;}); })
     .catch(function(e){ cb.checked=!cb.checked; if(row) row.classList.toggle('done', cb.checked); updProg(); toast(e.message); }); }
