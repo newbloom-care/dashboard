@@ -2624,7 +2624,8 @@ function dailyCheckRows_(homeId, form) {
 function buildDailyChecks_(homeId) {
   var date = fmtDate_(new Date(), 'dd/MM/yyyy'), out = [];
   var dow = Number(Utilities.formatDate(new Date(), 'Europe/London', 'u'));
-  var have = {}; readTab_('TrackerForms').forEach(function (t) { if (t.home_id === homeId && t.date === date) have[t.form] = 1; });
+  // one of each form per branch per day (the id holds the date; the date cell itself may come back as a Date)
+  var have = {}; readTab_('TrackerForms').forEach(function (t) { if (t.home_id === homeId && String(t.form_id).indexOf(date) > 0) have[t.form] = 1; });
   ['LIVE DATA – PCS', 'LIVE DATA – PLAN'].forEach(function (form) {
     if (have[form] || (form === 'LIVE DATA – PLAN' && [1, 3, 5].indexOf(dow) < 0)) return;
     var rows = dailyCheckRows_(homeId, form);
@@ -3792,6 +3793,8 @@ function bRegisters(d, sub){
       (r.due_days!==null&&r.due_days!==undefined?(r.due_days<0?' '+badge('urgent','passed'):r.due_days===0?' '+badge('action','today'):r.due_days<=30?' '+badge('watch',r.due_days+(r.due_days===1?' day':' days')):''):'')+'</td><td>'+esc(r.status)+'</td></tr>'; }).join('')+'</table>';
 }
 function bForms(d){
+  // only forms in the template layout (an early version of the nightly run posted some in the wrong layout)
+  d=Object.assign({}, d, { trackers: d.trackers.filter(function(t){ try { var j=JSON.parse(t.json), r=(j.rows||[])[0], c=j.columns||[]; return !r || !c.length || c.every(function(k){ return k in r; }); } catch(e){ return false; } }) });
   if(!d.trackers.length) return '<p class="empty">No daily checks yet. They are filled in from PCS after the next sync.</p>';
   return d.trackers.map(function(t){ var data={}; try{ data=JSON.parse(t.json); }catch(e){}
     var rows=data.rows||[], cols=data.columns||(rows[0]?Object.keys(rows[0]):[]);
