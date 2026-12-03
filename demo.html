@@ -127,6 +127,8 @@ function apiGet_(e) {
 
 var API_GET_ = {
   ping: function () { return { now: new Date().toISOString() }; },
+  // Is a PCS read already running in some Chrome tab? (from the reader's heartbeat, every 20 minutes)
+  session: function () { return pcsSession_(); },
   instructions: function (p) { return instructionsText_(p); },
   nightBundle: function (p) { return nightBundle_(p); },
   runner: function () { return { text: runnerScript_() }; },
@@ -323,7 +325,7 @@ var API_POST_ = {
   // The open PCS tab says every 20 minutes whether PCS is still signed in (see pcsWatch_).
   heartbeat: function (b) {
     PropertiesService.getScriptProperties().setProperty('PCS_HEARTBEAT', JSON.stringify({ at: new Date().toISOString(),
-      signed_in: !!b.signed_in, running: !!b.running, waiting: String(b.waiting || '').slice(0, 120) }));
+      signed_in: !!b.signed_in, why: String(b.why || ''), running: !!b.running, waiting: String(b.waiting || '').slice(0, 120) }));
     return {};
   },
 
@@ -1041,6 +1043,9 @@ var SETTINGS_ = {
   audits_per_night: { def: '12', check: function (v) { v = Math.round(Number(v)); if (!(v >= 1 && v <= 60)) throw new Error('Audits per night must be 1 to 60'); return String(v); } },
   show_trends: { def: 'FALSE', check: function (v) { return v === true || String(v).toUpperCase() === 'TRUE' ? 'TRUE' : 'FALSE'; } },
   email_recipients_phase1: { def: '', check: function (v) { var l = String(v || '').split(/[,;\s]+/).filter(Boolean);
+    l.forEach(function (e) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Not an email address: ' + e); }); return l.join(', '); } },
+  failure_alerts_to: { def: 'jonathansinyor@gmail.com', check: function (v) { var l = String(v || '').split(/[,;\s]+/).filter(Boolean);
+    if (!l.length) throw new Error('At least one address is needed for problem alerts');
     l.forEach(function (e) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Not an email address: ' + e); }); return l.join(', '); } },
   manager_emails: { def: 'FALSE', check: function (v) { return v === true || String(v).toUpperCase() === 'TRUE' ? 'TRUE' : 'FALSE'; } }
 };
@@ -2020,8 +2025,8 @@ function runWarning_(run) {
 // Who hears when something isn't working (the PCS read, sign-in): the Config "failure_alerts_to" list, else the admins.
 // After handover the care information goes to Hadley and the managers, and these keep going to whoever runs the system.
 function failureRecipients_() {
-  var list = String(config_('failure_alerts_to', '')).split(/[,;\s]+/).filter(Boolean);
-  return list.length ? list : adminRecipients_();
+  // Jonathan runs the system: problem alerts go to him unless Settings say otherwise (never to the managers)
+  return String(config_('failure_alerts_to', 'jonathansinyor@gmail.com')).split(/[,;\s]+/).filter(Boolean);
 }
 
 // What the open PCS tab last reported (it checks in every 20 minutes while the reader is loaded).
@@ -2029,28 +2034,45 @@ function pcsSession_() {
   var hb = null; try { hb = JSON.parse(prop_('PCS_HEARTBEAT') || 'null'); } catch (e) {}
   if (!hb) return { status: 'unknown', text: 'No PCS tab has reported in yet' };
   var mins = Math.round((Date.now() - new Date(hb.at).getTime()) / 60000);
-  var status = mins > 70 ? 'silent' : hb.signed_in ? 'ok' : 'signed out';
+  var status = mins > 70 ? 'silent' : hb.signed_in ? 'ok' : hb.why === 'cookies' ? 'cookies' : 'signed out';
   var text = status === 'ok' ? 'PCS signed in (checked ' + fmtDate_(new Date(hb.at), 'HH:mm') + ')'
     : status === 'signed out' ? 'PCS is signed out (checked ' + fmtDate_(new Date(hb.at), 'HH:mm') + ')'
+    : status === 'cookies' ? 'PCS is refusing pages: too many cookies (checked ' + fmtDate_(new Date(hb.at), 'HH:mm') + ')'
     : 'The PCS tab last reported ' + fmtDate_(new Date(hb.at), 'EEE HH:mm');
   return { status: status, minutes: mins, at: fmtDate_(new Date(hb.at), 'EEE d MMM HH:mm'), running: !!hb.running, waiting: hb.waiting || '', text: text };
 }
 
-// Evening check (from warmCache, 20:00 to 23:30 UK): if PCS is signed out, or the PCS tab has gone quiet, warn once,
-// so someone can sign in before the night read at 00:37.
+// Every 10 minutes (from warmCache), at any time of day: if PCS signs out, PCS starts refusing pages (too many cookies),
+// or the computer stops reporting (asleep, off, Chrome closed), email the person who runs the system straight away.
+// The same problem is repeated at most every 6 hours; a "back to normal" email follows once it is fixed.
+// Quiet hours (Jonathan's time, Israel): 23:00-06:30 problem alerts wait; the first one goes out at 06:30 if PCS is still down.
+// Before-bed check: between 22:30 and 22:59 Israel time, if PCS is not working, one reminder goes out whatever was sent earlier.
+function pcsQuiet_() { var hm = Utilities.formatDate(new Date(), 'Asia/Jerusalem', 'HHmm'); return hm >= '2300' || hm < '0630'; }
 function pcsWatch_() {
-  var now = new Date(), hm = Utilities.formatDate(now, 'Europe/London', 'HH:mm'), day = Utilities.formatDate(now, 'Europe/London', 'yyyy-MM-dd');
-  if (hm < '20:00' || hm > '23:30') return;
-  var s = pcsSession_();
-  if (s.status === 'ok') return;
-  var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('PCS_WARNED') === day) return;
-  var to = failureRecipients_(); if (!to.length) return;
-  var body = s.status === 'signed out'
-    ? 'PCS is signed out in Chrome on the computer that runs the nightly read (last checked ' + s.at + ').\n\nPlease sign in to PCS in Chrome before 00:30 UK and leave the PCS tab open. The night read starts at 00:37.'
-    : 'The PCS tab that keeps the session alive has not reported in since ' + (s.at || 'today') + '.\n\nThe computer may be asleep or off, Chrome may be closed, or no PCS tab has the reader loaded. Please open PCS in Chrome, check it is signed in, and leave that tab open. The night read starts at 00:37 UK.';
-  MailApp.sendEmail({ to: to.join(','), name: 'Newbloom', subject: 'Newbloom: please check PCS before tonight\'s read', body: body });
-  props.setProperty('PCS_WARNED', day);
+  var s = pcsSession_(), props = PropertiesService.getScriptProperties(), last = props.getProperty('PCS_ALERT') || '';
+  var to = failureRecipients_(); if (!to.length || s.status === 'unknown') return;
+  var il = new Date(), hm = Utilities.formatDate(il, 'Asia/Jerusalem', 'HHmm'), day = Utilities.formatDate(il, 'Asia/Jerusalem', 'yyyy-MM-dd');
+  if (s.status !== 'ok' && hm >= '2230' && hm < '2300' && props.getProperty('PCS_BEDCHECK') !== day) {
+    props.setProperty('PCS_BEDCHECK', day); props.deleteProperty('PCS_ALERT'); last = '';   // force tonight's reminder
+  }
+  if (s.status === 'ok') {
+    if (last && pcsQuiet_()) { props.deleteProperty('PCS_ALERT'); return; }   // recovered overnight: no email needed
+    if (last) { props.deleteProperty('PCS_ALERT');
+      MailApp.sendEmail({ to: to.join(','), name: 'Newbloom', subject: 'Newbloom: PCS is connected again', body: 'The PCS tab is signed in and reporting again (' + s.at + '). Nothing else to do.' }); }
+    return;
+  }
+  if (pcsQuiet_()) return;
+  var prev = last.split('|');
+  if (prev[0] === s.status && Date.now() - Number(prev[1] || 0) < 6 * 3600000) return;
+  var subject, body;
+  if (s.status === 'signed out') { subject = 'Newbloom: PCS has signed out';
+    body = 'PCS is signed out in Chrome on the computer that runs NewBloom (checked ' + s.at + ').\n\nPlease sign in to PCS in Chrome on that computer and leave the PCS tab open. The system catches up by itself once it is signed in.'; }
+  else if (s.status === 'cookies') { subject = 'Newbloom: PCS is refusing pages (too many cookies)';
+    body = 'PCS is returning error 431 (too many cookies) in Chrome on the computer that runs NewBloom (checked ' + s.at + ').\n\nThe NewBloom PCS Reconnect add-on clears these by itself within about 5 minutes. If this email repeats, click the add-on\'s icon in the Chrome toolbar; if PCS then shows its sign-in page, sign in and leave the PCS tab open.'; }
+  else { subject = 'Newbloom: the computer has stopped reporting';
+    body = 'The PCS tab on the computer that runs NewBloom has not reported in since ' + (s.at || 'today') + '.\n\nThe computer may be asleep, off or offline, or Chrome or the PCS tab may be closed. Please check the computer is on with Chrome open, PCS signed in and the PCS tab open. The system catches up by itself once it is back.'; }
+  MailApp.sendEmail({ to: to.join(','), name: 'Newbloom', subject: subject, body: body });
+  props.setProperty('PCS_ALERT', s.status + '|' + Date.now());
 }
 
 // 07:30 UK: if a home's run didn't finish, say so loudly (dashboard already shows it in red).
@@ -3312,10 +3334,10 @@ function weeklyReport() {
   /* ---- Dec 2026: flat and quiet (after Jonathan's Covenant and home dashboards). Hairlines, no glass, one column under a top bar. ---- */
   :root { --paper:#fbfbf8; --page:#eceee9; --hair:#dfe2db; --ink:#1b1f1c; --ink2:#4f5550; --mute:#878d87; --glass2:var(--paper); --edge:var(--hair); --lift:none; }
   body { background:var(--page) !important; font-size:15px; }
-  .topbar { position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:28px; max-width:1180px; margin:0 auto; padding:14px 32px; background:var(--page); border-bottom:1px solid var(--hair); }
+  .topbar { position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:20px; max-width:1180px; margin:0 auto; padding:14px 32px; background:var(--page); border-bottom:1px solid var(--hair); }
   .tlogo { height:34px; cursor:pointer; mix-blend-mode:multiply; flex:none; }
-  .tnav { display:flex; align-items:center; gap:4px; flex:1; min-width:0; }
-  .tnav > a, .tnav summary { padding:7px 12px; border-radius:999px; color:var(--ink2); font-size:14.5px; cursor:pointer; white-space:nowrap; }
+  .tnav { display:flex; align-items:center; flex-wrap:wrap; gap:4px; flex:1; min-width:0; } .tright { flex:none; }
+  .tnav > a, .tnav summary { padding:7px 10px; border-radius:999px; color:var(--ink2); font-size:14px; cursor:pointer; white-space:nowrap; }
   .tnav > a:hover, .tnav summary:hover { color:var(--ink); background:rgba(0,0,0,.04); text-decoration:none; }
   .tnav > a.on { color:var(--ink); background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); font-weight:500; }
   .dd { position:relative; } .dd > summary { list-style:none; } .dd > summary::-webkit-details-marker { display:none; }
@@ -3325,7 +3347,7 @@ function weeklyReport() {
   .ddp a:hover { background:rgba(0,0,0,.04); color:var(--ink); text-decoration:none; } .ddp a.on { color:var(--ink); font-weight:500; background:rgba(0,0,0,.04); }
   .ddp .grp { font-size:12px; color:var(--mute); padding:10px 10px 4px; } .ddp a i { width:7px; height:7px; border-radius:50%; flex:none; background:var(--none); }
   .ddp a i.u { background:var(--urgent); } .ddp a i.a { background:var(--action); } .ddp a i.w { background:var(--watch); } .ddp a i.o { background:transparent; box-shadow:inset 0 0 0 1.5px var(--faint); }
-  .tright { display:flex; align-items:center; gap:12px; } .tright .search { margin:0; } .tright .search input { width:210px; background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); border-radius:999px; padding:7px 14px; }
+  .tright { display:flex; align-items:center; gap:12px; } .tright .search { margin:0; } .tright .search input { width:180px; background:var(--paper); box-shadow:inset 0 0 0 1px var(--hair); border-radius:999px; padding:7px 14px; }
   .tright .search .res { right:0; left:auto; } .me > summary { font-size:14px; color:var(--ink2); padding:7px 4px; cursor:pointer; }
   main { margin:0 auto !important; max-width:1180px; padding:0 32px 60px !important; }
   .pagewrap { background:none !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; border-radius:0; padding:34px 0 40px !important; min-height:0; }
@@ -3360,10 +3382,16 @@ function weeklyReport() {
   :not(.alert) + .alert, .alert:first-child { border-top-width:1px; border-top-left-radius:14px; border-top-right-radius:14px; }
   .alert:last-child, .alert:has(+ :not(.alert)) { border-bottom-left-radius:14px; border-bottom-right-radius:14px; margin-bottom:6px; }
   .alert .line { padding-top:13px; padding-bottom:13px; border-radius:inherit; } .alert .line:hover { background:rgba(0,0,0,.02); }
-  .tiles.two-t { grid-template-columns:repeat(2,minmax(0,1fr)); } .tile .s { font-size:13px; color:var(--mute); margin-top:4px; }
+  .tiles.two-t { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body.homefit main { padding-bottom:0 !important; } body.homefit main .pagewrap { padding-top:22px !important; padding-bottom:0 !important; }
+  .fit { display:flex; flex-direction:column; gap:16px; min-height:0; } .fit .fithd h1.hello { font-size:clamp(28px,2.8vw,40px); margin:0 0 4px; }
+  .fit .tiles.four { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:0; } .fit .tiles.four > span { display:contents; }
+  .fit .two { flex:1; min-height:0; margin-top:0; align-items:stretch; } .fit section { display:flex; flex-direction:column; min-height:0; }
+  .fit .scroll { flex:1; min-height:0; overflow:auto; border-radius:14px; } .fit .advisory { margin:0; } .tile .s { font-size:13px; color:var(--mute); margin-top:4px; }
+  @media (max-width:1260px) { .topbar { flex-wrap:wrap; row-gap:8px; } .tnav { order:3; flex:0 0 100%; } .tright { margin-left:auto; } }
   @media (max-width:980px) {
     .topbar { flex-wrap:wrap; gap:10px; padding:10px 14px; } .tnav { order:3; flex:0 0 100%; flex-wrap:wrap; } .tright { margin-left:auto; } .tright .search input { width:150px; }
-    main { padding:0 14px 40px !important; } .two { grid-template-columns:1fr; gap:6px; } h1.hello { font-size:32px; }
+    main { padding:0 14px 40px !important; } .two { grid-template-columns:1fr; gap:6px; } h1.hello { font-size:32px; } .fit .tiles.four { grid-template-columns:1fr 1fr; } .fit .scroll { overflow:visible; }
   }
   @media (max-width:980px) {
     .rail { position:static; inset:auto; width:auto; margin:10px; flex-direction:column; }
@@ -3425,13 +3453,15 @@ function settingsView(){
       '<p class="sub" style="margin:6px 0 16px">How many care record audits the overnight run completes each night, highest-risk residents first. Each audit takes AI time; raise this when the AI plan allows more.</p>'+
       '<label style="display:block;font-weight:500;margin-bottom:6px">Morning summary goes to</label><input id="s_to" value="'+esc(c.email_recipients_phase1)+'" placeholder="'+esc(c.recipients_now)+'" style="width:100%">'+
       '<p class="sub" style="margin:6px 0 16px">Email addresses, separated by commas. Leave blank to send it to all admins. Sent every morning at 08:40 UK with every branch: sync, urgent alerts, new alerts, record queries and audits.</p>'+
+      '<label style="display:block;font-weight:500;margin-bottom:6px">Problem alerts go to</label><input id="s_fail" value="'+esc(c.failure_alerts_to)+'" style="width:100%">'+
+      '<p class="sub" style="margin:6px 0 16px">Whoever looks after the system: emails when PCS signs out, PCS refuses pages, the computer stops reporting, or a night run does not finish. Never sent to branch managers.</p>'+
       '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:14px"><input id="s_mgr" type="checkbox"'+on(c.manager_emails)+' style="margin-top:3px"><span>Send each branch manager a morning email for their own branch<div class="sub">Uses the manager email on each branch. Off by default.</div></span></label>'+
       '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:18px"><input id="s_tr" type="checkbox"'+on(c.show_trends)+' style="margin-top:3px"><span>Show the Trends tab on resident pages<div class="sub">Still being developed. Hidden for everyone while this is off.</div></span></label>'+
       '<button class="primary" onclick="saveSettingsUI()">Save settings</button></div>';
   }).catch(fail);
 }
 function saveSettingsUI(){
-  call('saveSettings', { audits_per_night: $('s_apn').value, email_recipients_phase1: $('s_to').value, manager_emails: $('s_mgr').checked, show_trends: $('s_tr').checked })
+  call('saveSettings', { audits_per_night: $('s_apn').value, email_recipients_phase1: $('s_to').value, failure_alerts_to: $('s_fail').value, manager_emails: $('s_mgr').checked, show_trends: $('s_tr').checked })
     .then(function(c){ SHOW_TRENDS=String(c.show_trends).toUpperCase()==='TRUE'; sdel('aov'); toast('Settings saved'); settingsView(); }).catch(function(e){ toast(e.message); });
 }
 function sdel(k){ try { sessionStorage.removeItem('nb:'+k); } catch(e){} }
@@ -3448,7 +3478,7 @@ function pickPreview(){
 function previewBranch(homeId){
   call('startPreview', homeId).then(function(r){ ssSet('nb_admin', TOKEN); ssSet('nb_preview', r.token); TOKEN=r.token; ME=null; BR={}; AV={}; sclear(); location.hash='#/'; start(); }).catch(function(e){ toast(e.message); });
 }
-function exitPreview(){ var a=ssGet('nb_admin'); ssSet('nb_preview', null); ssSet('nb_admin', null); if(a) TOKEN=a; ME=null; BR={}; AV={}; sclear(); var b=$('pvbar'); if(b) b.remove(); location.hash='#/'; start(); }
+function exitPreview(){ var a=ssGet('nb_admin')||load('nb_token'); ssSet('nb_preview', null); ssSet('nb_admin', null); if(a) TOKEN=a; ME=null; BR={}; AV={}; sclear(); var b=$('pvbar'); if(b) b.remove(); location.hash='#/'; start(); }
 function sclear(){ try { Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function rawCall(fn, args){
@@ -3524,11 +3554,13 @@ function doSignIn(){
 }
 function doSignOut(){ rawCall('signOut',[TOKEN]).finally(function(){ signedOut(); }); }
 function signedOut(){ TOKEN=null; ME=null; BR={}; AV={}; sclear(); store('nb_token', null); try{ history.replaceState(null,'',location.pathname+location.search.replace(/[?&]reset=[a-f0-9]+/,'')); }catch(e){} showSignIn(); }
-var GROUP_P=null;
+var GROUP_P=null, START_N=0;
 function start(){
+  var n=++START_N, tk=TOKEN;
   loading();
   if (!location.hash || location.hash==='#/' ) GROUP_P=call('getGroup').then(function(d){ sput('group',d); return d; }).catch(function(){ return null; });
-  rawCall('whoAmI',[TOKEN]).then(function(r){
+  rawCall('whoAmI',[tk]).then(function(r){
+    if(n!==START_N || tk!==TOKEN) return;   // a newer start() (e.g. Exit preview) has taken over
     if(!r.ok) return signedOut();
     ME=r.user; HOMES=r.homes; SHOW_TRENDS=!!r.show_trends;
     $('top').style.display='flex'; document.body.classList.remove('out'); $('who').textContent=ME.name;
@@ -3536,7 +3568,7 @@ function start(){
     if (r.preview) document.body.insertAdjacentHTML('afterbegin','<div id="pvbar" class="noprint" style="position:sticky;top:0;z-index:60;background:#26272a;color:#f3f3f1;font-size:13px;padding:8px 16px;display:flex;gap:14px;justify-content:center;align-items:center">Previewing the branch manager view for '+esc((HOMES[0]||{}).name||'')+'. Changes are turned off. <a style="color:#fff;text-decoration:underline;cursor:pointer" onclick="exitPreview()">Exit preview</a></div>');
     $('mgrLink').style.display = ME.role==='admin' ? '' : 'none';
     route();
-  }).catch(function(){ signedOut(); });
+  }).catch(function(){ if(n===START_N) signedOut(); });
 }
 
 // ======================================================================
@@ -3663,25 +3695,38 @@ function groupView(){
   }).catch(function(e){ if(!cached) fail(e); });
 }
 function greeting(){ var h=new Date().getHours(); return h<12?'Good morning':h<18?'Good afternoon':'Good evening'; }
+function unfitHome(){ document.body.classList.remove('homefit'); }
+window.addEventListener('hashchange', function(){ if((location.hash||'#/')!=='#/') unfitHome(); });
 function renderGroup(d){
   var H=d.homes, sum=function(k){ return H.reduce(function(s,h){ return s+(Number(h.kpi[k])||0); },0); };
-  var h='<h1 class="hello">'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'.</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div>';
-  var od=sum('overdue_alerts'), rv=sum('reviews_overdue');
-  h+='<div class="tiles two-t">'+tile(sum('urgent'),'Urgent','Today, before anything else',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+
-    tile(sum('action'),'Action required',[od?od+' overdue':'', rv?rv+(rv==1?' review':' reviews')+' overdue':''].filter(Boolean).join(' · ')||'Within a few days',{go:'#/list/action'})+'</div>';
-  h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
-  h+='<section><div class="sechd"><h2>Branches</h2></div><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh;
+  var od=sum('overdue_alerts'), rv=sum('reviews_overdue'), cq=H.reduce(function(s,h){ return s+(Number(h.clar_q)||0); },0), ao=sget('aov')||null;
+  var h='<div class="fit"><div class="fithd"><h1 class="hello">'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'.</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div></div>';
+  h+='<div class="tiles four">'+tile(sum('urgent'),'Urgent','Today, before anything else',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+
+    tile(sum('action'),'Action required',[od?od+' overdue':'', rv?rv+(rv==1?' review':' reviews')+' overdue':''].filter(Boolean).join(' · ')||'Within a few days',{go:'#/list/action'})+
+    tile(cq,'Record queries','Where two records disagree',{go:'#/clarifications'})+
+    '<span id="aotile">'+audTile(ao)+'</span></div>';
+  h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div class="scroll" id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
+  h+='<section><div class="sechd"><h2>Branches</h2></div><div class="scroll"><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh;
       return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' record quer'+(x.clar_q==1?'y':'ies')+' open':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
-        '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></section></div>';
-  h+='<p class="advisory">'+esc(d.advisory)+'</p>';
-  $('app').innerHTML=h;
+        '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></div></section></div>';
+  h+='<p class="advisory">'+esc(d.advisory)+'</p></div>';
+  $('app').innerHTML=h; fitHome();
   Promise.all(HOMES.map(function(x){ return fetchBranch(x.home_id).catch(function(){ return null; }); })).then(function(all){
     window.__TD=[]; all.filter(Boolean).forEach(function(b){ b.findings.forEach(function(f){ f.home_id=b.home.home_id; f.home=b.home.name; window.__TD.push(f); }); });
     todoRender(window.__TDF||'now');
     // then quietly fetch the other main pages so they open at once
-    if (!window.__PF) { window.__PF=1; [['aov','getAuditsOverview'],['gas','getGroupAuditSummary']].forEach(function(x){ if(!sget(x[0])) call(x[1]).then(function(d){ sput(x[0], d); }).catch(function(){}); }); }
+    if (!window.__PF) { window.__PF=1; [['aov','getAuditsOverview'],['gas','getGroupAuditSummary']].forEach(function(x){ if(!sget(x[0])) call(x[1]).then(function(d){ sput(x[0], d); if(x[0]==='aov' && $('aotile')) $('aotile').innerHTML=audTile(d); }).catch(function(){}); }); }
   });
 }
+function audTile(ao){ var w=ao&&ao.waiting, n=ao&&ao.per_night;
+  return tile(w===undefined||w===null?'':w,'Audits waiting', n?'About '+n+' done each night':'Requested and scheduled audits',{go:'#/audits'}); }
+// The main page fits the screen on a computer: the to-do list and branch list scroll inside their own boxes.
+function fitHome(){ var f=document.querySelector('.fit'); if(!f) return;
+  if (innerWidth<980 || innerHeight<620) { f.style.height=''; return; }
+  document.body.classList.add('homefit');
+  f.style.height=Math.max(480, innerHeight - f.getBoundingClientRect().top - window.scrollY - 20)+'px';
+  var extra=document.documentElement.scrollHeight-innerHeight; if(extra>0) f.style.height=(parseInt(f.style.height,10)-extra)+'px'; }
+window.addEventListener('resize', function(){ fitHome(); });
 var RANK={urgent:0,action:1,watch:2};
 function todoRender(f){
   window.__TDF=f; var L=window.__TD||[]; if(!$('todo')) return;
@@ -3692,7 +3737,7 @@ function todoRender(f){
   var by={}; list.forEach(function(x){ (by[x.home]=by[x.home]||[]).push(x); });
   $('todo').innerHTML=list.length?Object.keys(by).map(function(k){ return '<div class="todo-home"><a onclick="nav(\'#/branch/'+by[k][0].home_id+'/alerts\')">'+esc(k)+'</a> · '+by[k].length+'</div>'+by[k].map(function(a){ return alertHtml(a); }).join(''); }).join(''):'<p class="empty">No open items.</p>';
 }
-function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.status==='signed out'?badge('urgent','PCS session expired'):badge('action',p.status==='unknown'?'PCS connection not yet reported':'PCS connection inactive');
+function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.status==='signed out'?badge('urgent','PCS session expired'):p.status==='cookies'?badge('urgent','PCS refusing pages (cookies)'):badge('action',p.status==='unknown'?'PCS connection not yet reported':'PCS connection inactive');
   return '<span title="'+esc(p.text||'')+'">'+b+'</span>'+(p.status!=='unknown'?' <span class="sub">'+esc(p.at||'')+'</span>':''); }
 function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not read yet</span>';
   var b=!r.fresh?badge('action','Sync overdue'):r.status==='signed out'?badge('action','PCS session expired'):r.status==='ok'?badge('good','Up to date'):badge('watch','Partial sync');
