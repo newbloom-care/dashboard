@@ -86,6 +86,7 @@ function doPost(e) {
   // The dashboard page (when hosted outside Google) calls its functions here. Each function checks the sign-in itself.
   if (body.rpc) {
     if (RPC_.indexOf(body.rpc) < 0) return json_({ ok: false, error: 'unknown function' });
+    if (PREVIEW_OK_.indexOf(body.rpc) < 0 && isPreview_((body.args || [])[0])) return json_({ ok: false, error: 'This is a preview of the manager view. Changes are turned off.' });
     try { return json_({ ok: true, result: globalThis[body.rpc].apply(null, body.args || []) }); }
     catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
   }
@@ -579,13 +580,13 @@ function auditWriter_(body) {
   return W;
 }
 
-// Protocol 7.5: one cover email per resident at each stage, signed Hadley.
+// Protocol 7.5: one cover email per resident at each stage (signed with the Config "audit_signoff").
 function defaultCoverEmail_(a, r, home, stage2) {
   var who = 'Room ' + (r.room || '') + ' (' + (r.initials || '') + ')';
   return 'Subject: Care record audit – ' + who + ' – ' + (stage2 ? 'Stage 2 final reports' : 'Stage 1') + '\n\nHi ' + (home.manager_name || '[Home Manager]') + ',\n\n' +
     (stage2 ? 'Attached are the final general audit report, the MCA and DoLS report and the current position statement for ' + who + '. Please confirm the urgent actions are done, and send an update on the outstanding actions within the week.'
       : 'Attached are the urgent actions note and the questions for staff from the care record audit for ' + who + '. Please confirm the urgent actions today (same day where safety-critical), and return the answered questions within a week; they can be answered in the dashboard.') +
-    '\n\nThanks,\nHadley';
+    '\n\nThanks,\n' + config_('audit_signoff', 'Newbloom Healthcare');
 }
 
 // Protocol 7, Stage 2: if the questions are not answered in time, Stage 2 goes ahead on the records as they stand,
@@ -697,17 +698,24 @@ function queueWeeklyReviews_() {
   var setting = String(config_('weekly_review', 'all')).toLowerCase();
   if (setting === 'off' || setting === '0') return 0;
   var per = setting === 'all' ? 1e9 : (Number(setting) || 10);
+  // Never queue more than a week of audits can finish, and leave room for first audits and Stage 2s.
+  var homesN = readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; }).length || 1;
+  var week = Number(config_('audits_per_night', 12)) * 7;
+  var waitingNow = readTab_('Audits').filter(function (a) { return a.status === 'requested'; }).length;
+  per = Math.min(per, Math.max(0, Math.floor((week / 2 - waitingNow) / homesN)));
+  if (per <= 0) return 0;
   var audits = readTab_('Audits'), recent = new Date(Date.now() - 6 * 864e5), rows = [];
   readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; }).forEach(function (h) {
     var res = readTab_('Residents').filter(function (r) { return r.home_id === h.home_id && r.status === 'in residence'; });
     var last = {};
     audits.forEach(function (a) { if (a.home_id !== h.home_id) return; var t = /requested|in progress/.test(a.status) ? Infinity : new Date(a.completed || a.requested_on).getTime();
       if (!last[a.resident_id] || t > last[a.resident_id]) last[a.resident_id] = t; });
-    res.filter(function (r) { return !(last[r.resident_id] >= recent.getTime()); })
+    // weekly reviews are for residents who have had their first audit; first audits are requested from the Audits page
+    res.filter(function (r) { return last[r.resident_id] && last[r.resident_id] !== Infinity && !(last[r.resident_id] >= recent.getTime()); })
       .sort(function (x, y) { return (last[x.resident_id] || 0) - (last[y.resident_id] || 0); })
       .slice(0, per).forEach(function (r) {
         rows.push({ audit_id: 'A-' + r.resident_id.slice(0, 8) + '-' + fmtDate_(new Date(), 'yyyyMMddHHmm') + 'W', home_id: h.home_id, resident_id: r.resident_id,
-          stage: last[r.resident_id] ? 'Weekly review' : 'Stage 1 – Clarify', requested_by: 'weekly schedule', requested_on: new Date(), status: 'requested' });
+          stage: 'Weekly review', requested_by: 'weekly schedule', requested_on: new Date(), status: 'requested' });
       });
   });
   appendRows_('Audits', rows);
@@ -793,13 +801,16 @@ function auditsOverview_(u) {
     var openUrgent = items.filter(function (i) { return i.home_id === h.home_id && i.type === 'urgent' && i.status === 'open'; }).length;
     return { home_id: h.home_id, name: h.name, residents: hr.length, audited: hr.filter(function (r) { return done[r.resident_id]; }).length, pending: pending, open_urgent: openUrgent };
   });
-  var recent = audits.slice().sort(function (a, b) { return new Date(b.requested_on) - new Date(a.requested_on); }).slice(0, 25).map(function (a) {
+  var perNight = Number(config_('audits_per_night', 12)) || 12, waiting = audits.filter(function (a) { return a.status === 'requested'; }).length;
+  // finished audits first (newest first), then the ones still waiting
+  var recent = audits.slice().sort(function (a, b) { var wa = /requested|in progress/.test(a.status) ? 1 : 0, wb = /requested|in progress/.test(b.status) ? 1 : 0;
+    return wa - wb || new Date(b.completed || b.requested_on) - new Date(a.completed || a.requested_on); }).slice(0, 25).map(function (a) {
     var r = byRes[a.resident_id] || findResident_(a.resident_id) || {}, h = homes.filter(function (x) { return x.home_id === a.home_id; })[0] || {};
     var ai = items.filter(function (i) { return i.audit_id === a.audit_id; });
     return { audit_id: a.audit_id, name: r.name || '', room: r.room || '', home: h.name || '', status: a.status, requested_on: fmtDate_(a.requested_on, 'd MMM'),
       urgent: ai.filter(function (i) { return i.type === 'urgent'; }).length, important: ai.filter(function (i) { return i.type === 'important'; }).length, docx_link: a.docx_link || '' };
   });
-  return plain_({ homes: out, recent: recent });
+  return plain_({ homes: out, recent: recent, per_night: perNight, waiting: waiting, nights: Math.ceil(waiting / perNight) });
 }
 
 // Queue a full audit for every resident in a branch who has not had one in the last 90 days (or everyone, if all is set).
@@ -808,14 +819,17 @@ function requestHomeAudits(token, homeId, all) {
   var since = new Date(Date.now() - 90 * 864e5);
   var audits = readTab_('Audits').filter(function (a) { return a.home_id === homeId; });
   var skip = {};
-  audits.forEach(function (a) { if (/requested|in progress/.test(a.status) || (!all && new Date(a.completed || a.requested_on) >= since)) skip[a.resident_id] = 1; });
+  var waiting = {}, recentDone = {};
+  audits.forEach(function (a) { if (/requested|in progress/.test(a.status)) waiting[a.resident_id] = 1; else if (!all && new Date(a.completed || a.requested_on) >= since) recentDone[a.resident_id] = 1; });
+  Object.keys(waiting).concat(Object.keys(recentDone)).forEach(function (k) { skip[k] = 1; });
   var res = readTab_('Residents').filter(function (r) { return r.home_id === homeId && r.status === 'in residence' && !skip[r.resident_id]; });
   var stamp = fmtDate_(new Date(), 'yyyyMMddHHmm');
   appendRows_('Audits', res.map(function (r) { return { audit_id: 'A-' + r.resident_id.slice(0, 8) + '-' + stamp, home_id: homeId, resident_id: r.resident_id,
     stage: 'Stage 1 – Clarify', requested_by: u.email, requested_on: new Date(), status: 'requested' }; }));
   bumpVer_(homeId);
   logAccess_(u.email, 'request location audit', homeId, '', res.length + ' residents');
-  return { ok: true, queued: res.length, skipped: Object.keys(skip).length };
+  return { ok: true, queued: res.length, waiting: Object.keys(waiting).length, recent: Object.keys(recentDone).filter(function (k) { return !waiting[k]; }).length,
+    per_night: Number(config_('audits_per_night', 12)) || 12 };
 }
 
 // The location report: the latest finished audit for each resident in a branch, put together.
@@ -999,14 +1013,33 @@ function currentUser_(token) {
   if (!s) return null;
   var u = userByEmail_(s.email);
   if (!u) return null;
+  // An admin previewing a branch manager's view: same pages a manager sees, read-only.
+  if (s.preview_home) {
+    if (!isAdmin_(u)) return null;
+    var h = findHome_(s.preview_home) || {};
+    return { email: u.email, name: h.manager_name || ((h.name || 'Branch') + ' manager'), role: 'manager', home_ids: s.preview_home, active: 'TRUE', preview: true };
+  }
   if (u.role === 'manager' && String(config_('managers_live', 'FALSE')).toUpperCase() !== 'TRUE') return null;
   return u;
 }
 
+// Admin only: a short read-only session that sees what one branch's manager sees.
+function startPreview(token, homeId) {
+  var u = currentUser_(token);
+  if (!isAdmin_(u) || u.preview) throw new Error('Admins only');
+  if (!findHome_(homeId)) throw new Error('Unknown branch');
+  var t = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('sess_' + t,
+    JSON.stringify({ email: normEmail_(u.email), preview_home: homeId, exp: Date.now() + 4 * 3600000 }));
+  logAccess_(u.email, 'preview manager view', homeId, '', '');
+  return { token: t };
+}
+function isPreview_(token) { var s = sessionOf_(token); return !!(s && s.preview_home); }
+
 function whoAmI(token) {
   var u = currentUser_(token);
   if (!u) return { ok: false };
-  return plain_({ ok: true, user: { name: u.name, email: u.email, role: isAdmin_(u) ? 'admin' : 'manager' },
+  return plain_({ ok: true, preview: !!u.preview, user: { name: u.name, email: u.email, role: isAdmin_(u) ? 'admin' : 'manager' },
     homes: allowedHomes_(u).map(function (h) { return { home_id: h.home_id, name: h.name }; }) });
 }
 
@@ -1088,7 +1121,10 @@ function doGet(e) {
 var RPC_ = ['signInInfo', 'signIn', 'signOut', 'whoAmI', 'changePassword', 'requestPasswordReset', 'resetPassword',
   'getGroup', 'getBranch', 'getAvatars', 'getResident', 'setFindingStatus', 'requestAudit', 'getAudit', 'saveAuditAnswer',
   'uploadAvatar', 'searchResidents', 'listPeople', 'savePerson', 'setManagersLive', 'getAuditsOverview', 'requestHomeAudits', 'getHomeAuditReport',
-  'saveAuditAnswers', 'requestStage2', 'getCarePlan', 'saveResidentAnswers', 'getGroupAuditSummary'];
+  'saveAuditAnswers', 'requestStage2', 'getCarePlan', 'saveResidentAnswers', 'getGroupAuditSummary', 'startPreview'];
+// What a manager-view preview may call (everything else is a change, and previews are read-only).
+var PREVIEW_OK_ = ['whoAmI', 'signOut', 'getGroup', 'getBranch', 'getAvatars', 'getResident', 'getAudit', 'searchResidents',
+  'getAuditsOverview', 'getHomeAuditReport', 'getCarePlan', 'getGroupAuditSummary'];
 
 function allowedHomes_(u) {
   var homes = readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; });
@@ -1165,6 +1201,7 @@ function bumpVer_(homeId) { CacheService.getScriptCache().put(homeId ? 'ver:' + 
 function warmCache() {
   var t0 = Date.now();
   try { flushAccessLog_(); } catch (e) {}
+  try { dailyChecksDue_(90000); } catch (e) {}
   try { purgeSessions_(); } catch (e) {}
   try { pcsWatch_(); } catch (e) {}
   readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; })
@@ -1238,7 +1275,8 @@ function lastRun_(homeId) {
     detail = ok + ' of ' + (ok + bad) + ' resident summaries read' + (bad ? ', ' + bad + ' did not load' : '') + '.';
     var other = String(r.detail || '').split('\n').filter(function (l) {
       return l && !/^(summary did not load|document too large|\d+ of \d+ resident summaries)/.test(l); }).length;
-    if (status === 'partial' && !other && bad / (ok + bad) <= 0.15) status = 'ok';
+    // Nearly every resident read means the branch is up to date, even if one PCS report would not open.
+    if (status === 'partial' && bad / (ok + bad) <= 0.15) { status = 'ok'; if (other) detail += ' Some PCS reports did not open.'; }
   }
   return { status: status, when: fmtDate_(r.finished, 'EEE d MMM, HH:mm'), fresh: (new Date() - new Date(r.finished)) < 30 * 3600000, detail: detail };
 }
@@ -2057,6 +2095,7 @@ function instructionsText_(p) {
   var t = id ? DocumentApp.openById(id).getBody().getText() : DAILY_REVIEW_DEFAULT_;
   // rules added since the editable document was made (added once; Hadley's own edits are kept)
   if (t.indexOf('ADDED 29 NOV 2026') < 0) t += REVIEW_ADDITIONS_;
+  if (t.indexOf('ADDED 3 DEC 2026') < 0) t += REVIEW_ADDITIONS_3DEC_;
   return { text: t };
 }
 
@@ -2073,12 +2112,12 @@ var REVIEW_ADDITIONS_ = '\n\nADDED 29 NOV 2026 (from the meeting with Hadley)\n'
   '    and the other way: the plan says turns, weights, showers, checks or fluids at a set frequency -> the notes show them happening\n' +
   '  A gap is kind "gap" or "unactioned", usually action; urgent only when an urgent rule fits. The bundle\'s "wounds" list is every body-map record PCS holds tonight with photos and review dates; a record past its review date is a finding.\n' +
   '- CLARIFICATIONS: where PCS records disagree about a fact (transfer method, fluid target, DNACPR, diet texture, catheter, capacity...) and staff need to confirm which is right, do NOT make it an alert. Send it as a clarification: POST {action:"clarifications", home_id, items:[{resident_id, topic, sources (quote what each record says), question (one line), who, evidence (evidence needed)}]}. Never repeat one already raised or answered (the "settled" list). Alerts are for things that need doing.\n' +
-  '- ONLY RELEVANT, IMPORTANT CLARIFICATIONS: raise one only if the records genuinely disagree and the newest signed record does not settle it, the answer changes care, safety or a legal position, and only staff can answer it. Never ask about wording, history or minor points; merge related points. At most 2 new clarifications per resident per night, usually none. When in doubt, do not ask.\n' +
+  '- ONLY RELEVANT, IMPORTANT CLARIFICATIONS: raise one only if the records genuinely disagree and the newest signed record does not settle it, the answer changes care, safety or a legal position, and only staff can answer it. Never ask about wording, history or minor points; merge related points. How many to raise: see ADDED 3 DEC 2026 below.\n' +
   '- PLAIN TITLES: managers read these on a phone. Spell out abbreviations the first time in a title, e.g. "MUST (weight and nutrition check) review overdue", "DoLS (deprivation of liberty) expires". Put the main problem first; don\'t pack several unrelated problems into one title.\n' +
   '- New body-map photos are raised by the system itself (finding_id containing "-photo-"): do not repeat them and never list them in "resolved"; the manager clears them.\n' +
   '- "settled" lists questions staff have already answered for a resident: treat each answer as the agreed position. Do not raise the same point again unless the record has changed since the answer.\n';
 
-var AUDIT_GUIDE_ = "NEWBLOOM CARE RECORD AUDIT \u2014 HOW CLAUDE RUNS ONE (follows Hadley's Group Protocol v2.1)\n(Hadley: edit this to change how audits are done. When a newer protocol arrives, replace section \"THE PROTOCOL\" and keep the rest.)\n\nTHE PROTOCOL\nCare Record Audit \u2013 Group Protocol v2.1 (26/11/26). One resident per session. Read everything in full. Evidence every finding\nwith dates, times, counts and the source. Read only: never save, submit, edit or sign anything in PCS. Ratings: Urgent (current\nrisk of harm, legal or safeguarding breach), Important (records that could lead to the wrong care, compliance gaps), Minor\n(quality issues with low direct risk). One theme code per finding (CP-CONTRA, CP-COPY, CP-STALE, RA, MCA-GAP, MCA-QUAL, LPA,\nDOLS, MED, ESC, NUT, SKIN, PHOTO, MH, BEH, SAFE, INC, FUND, REC, REV). Include what is done well. \"Question re\u2026\" where unsure.\n\nWHICH KIND OF AUDIT (the audit queue tells you: each item has \"stage\", \"how\" and \"previous\")\n- Stage 1 \u2013 Clarify: the first full audit of this resident. Everything below.\n- Weekly review: the same steps, but start from \"previous\" (the last audit and every answer staff have already given). Report\n  what is NEW or CHANGED since then, and anything from before that is still not put right. Do not ask a question staff have\n  already answered: their answer is the agreed position unless the record has changed since. Ask a follow-up only when an answer\n  opened a new question. If nothing has changed, say so in the summary and keep the report short.\n- Stage 2 \u2013 Confirm: staff have answered the Stage 1 questions. Re-read the record. Use each answer as the agreed fact. Check\n  whether PCS has been updated to match each answer; where it hasn't, that is an Important finding (\"record not yet updated to\n  match the answer to question N\"). Write the final general audit, the MCA and DoLS report and the position statement with\n  no \"Unresolved\" left where a question was answered. Add an \"action_plan\" (see STEP 3). New questions only where an answer\n  opened one: give them \"follows\": \"<the original question>\".\nAlways save with the audit_id and the stage from the queue.\n\nSTEP 1 \u2014 COLLECT (in a signed-in PCS tab with the reader loaded)\n  await NB.auditPack('<resident id>', {days: 30})\nThis reads, read-only: the full care plan document, the latest of every assessment and MCA, every care note and eMAR entry for\n30 days, incidents and accidents for 4 months, and the scanned document list, and works out the numbers.\nRead it on screen part by part (NB.auditHide() puts the page back afterwards):\n  NB.auditShow('plans')   every care plan: situation, needs, actions, last reviews, copied reviews, \"discussed with family\"\n  NB.auditShow('assess')  every assessment and MCA: latest date, score, review status\n  NB.auditShow('stats')   medicines on the eMAR (taken/skipped, in the care plan or not), fluids per day, weights,\n                          repositioning gaps, scanned document list\n  NB.auditShow('flags')   fluid/diet texture mentions, care not done, red-flag notes, incidents, accidents\n  NB.auditShow('careplan', 0) and ('notes', 0) the full text, 40,000 characters at a time (add 40000 to read on)\n\nSTEP 2 \u2014 CHECK (what has found real problems so far)\n- Allergies against the eMAR: is any medicine on the allergy list being given? (found: lansoprazole given despite allergy)\n- Every eMAR medicine against the care plans, and every plan medicine against the eMAR (found: inhaler and gel mismatches)\n- Fluid and diet texture in the notes against the SALT level (found: Level 1 drinks for a Level 2 resident, mostly at night)\n- Weight trend, fluids against target, meals declined; last dietitian/SALT dates\n- Repositioning gaps against the plan (longest gap, overnight)\n- Assessments closed or lapsed while the risk still exists (pain, baseline observations, mood)\n- MCAs: one per decision or restriction in use; closed without replacement; photographs; sedating medicines\n- DoLS: dates in the plan, the MCA and the PCS DoLS fields must agree; conditions met; renewal sent in time\n- LPA type (finance only vs health and welfare) against who is recorded as consenting\n- Copied monthly reviews, another resident's name or details, template text left in\n- End of life: stage, PPC, GSF, CHC, DNACPR against the person's actual condition\n- Scanned documents: open DNACPR, LPA, DoLS forms, SALT/dietitian letters, discharge letters (OCR copies are in Drive). If not\n  opened, say so in \"could not be checked\".\n\nONLY ASK WHAT MATTERS (Hadley: too many unnecessary questions is the main thing to avoid)\nA clarification is allowed only if ALL of these are true:\n  1. Two or more PCS records genuinely disagree, or something essential is missing, AND you cannot settle it yourself from\n     the dates (the newest signed record wins: if a 12/10 SALT letter and a 01/11 plan disagree, the plan is out of date \u2013\n     that is a finding to fix, not a question).\n  2. The answer changes care, safety, a legal position (MCA, DoLS, DNACPR, LPA) or what the full audit can conclude.\n  3. Only staff can answer it (not \"please confirm the plan is up to date\" \u2013 check it yourself).\nDo NOT ask: wording or formatting points, things already answered or settled, two questions about the same fact, \"nice to\nknow\" history, anything you would only mention as a minor finding. Merge related points into one question.\nLimits: Stage 1 at most 8 clarifications (most residents need 2\u20135); weekly review at most 3; Stage 2 only follow-ups an\nanswer opened. Fewer, sharper questions are better than complete ones. Before saving, delete any question that fails the test.\nUrgent actions likewise: only same-day risk of harm, legal or safeguarding breach. Everything else is important or minor.\n\nSTEP 3 \u2014 SAVE\nPOST to the NewBloom API (from the PCS tab: NB.cfg.api, key NB.cfg.key) with action \"audit\" and an \"audit\" object:\n  resident_id, home_id, stage, status (\"stage 1 ready\"), period, summary (include what is done well),\n  scope [{source, read, of, notes}], urgent / important / minor [{area, finding, evidence, action, owner, by, theme}],\n  questions [{topic (the sources that disagree, quoted), question (answerable in one line), who}],\n  positives [\"what is done well\", ...], mca [{finding, evidence, action, owner, by, theme}] (MCA checklist findings),\n  legal {capacity, lpa, deputy, dols, dnacpr}, decisions [{decision, mca, action}] (every decision and restriction found),\n  position [{area, fact, position, sources}] (position \"Unresolved \u2013 see question N\" where sources disagree),\n  email (the cover email text), check [\"what the independent check confirmed or corrected\", ...],\n  couldnt (anything not read or not checked),\n  action_plan [{action, owner, by, why}] (Stage 2 and weekly reviews: the short, ordered list of what the home does next),\n  questions: each {topic, sources (quote what each source says), question (one line), who, evidence (the evidence needed,\n  e.g. \"SALT letter\"), follows (only for a follow-up)}.\n  Stage 2 also: corrected [{finding (the Stage 1 finding text copied exactly), how}], outstanding [{finding, action, owner, by}],\n  unanswered [\"question text\", ...] (questions not answered in time are findings too).\nThe system turns this into the protocol's Word files: Stage 1 and weekly reviews give the Urgent Actions Note, the Records\nClarification Form and a draft report; Stage 2 gives the General Audit Report, the MCA and DoLS Report and the Current Position\nStatement. Stage 2 is queued by itself when every question is answered, or after 7 days with the questions still open.\n\nAFTER A HOME'S AUDITS (protocol 10.2 and 10.3)\nWhen three or more residents of a home have been audited and that home's audits are done for the night, POST action\n\"homeSummary\" with home_id, root_causes [\"...\"] (look for the same staff member, shift or time of day, the same template or\ngenerated text, agency v permanent staff, recent management changes) and actions [{action, owner, by}] (home-wide fixes for\nthemes found in a third or more of residents). The dashboard counts themes per home and across the group itself.\nMatching records (everything, not only wounds): whatever the notes show being noticed, done, given or changed must have the\nrecord that goes with it (body map and wound plan; accident report and falls assessment; medication and plan updates after a GP,\n111 or hospital contact; MUST and nutrition plan after weight loss; infection record; behaviour chart; MCA and DoLS for any\nrestriction), and whatever a plan says must happen must show in the notes. The resident's body-map records with photos are\nread every night.\nThis writes the Word report (Stage 1 urgent note, questions, cover email signed Hadley; Stage 2 draft report, MCA and DoLS\nreport, position statement) to Drive > Audits > <home>, and puts every finding and question in the dashboard, where managers\nanswer the questions and mark actions done.\nAlso raise any urgent finding as a dashboard alert (action \"findings\") so it appears on the home's alerts and morning email.\n\nSTEP 4 \u2014 INDEPENDENT CHECK (protocol section 8), BEFORE SAVING\nStart a separate agent (the Agent tool) that has not seen your draft. Give it the resident id and the protocol, and have it read\nthe record itself with NB.auditPack/NB.auditShow, build its own decisions list and fact-sheet conflicts, and then re-check each\nof your findings (dates, names, counts) against the source text. Add anything it found that you missed, correct anything it\ncould not confirm, and list what it confirmed or corrected in \"check\". Also confirm coverage: every source in section 3 read in\nfull, with counts; anything not read goes in \"couldnt\".\n";
+var AUDIT_GUIDE_ = "NEWBLOOM CARE RECORD AUDIT \u2014 HOW CLAUDE RUNS ONE (follows the Group Protocol v2.1)\n(Hadley: edit this to change how audits are done. When a newer protocol arrives, replace section \"THE PROTOCOL\" and keep the rest.)\n\nTHE PROTOCOL\nCare Record Audit \u2013 Group Protocol v2.1 (26/11/26). One resident per session. Read everything in full. Evidence every finding\nwith dates, times, counts and the source. Read only: never save, submit, edit or sign anything in PCS. Ratings: Urgent (current\nrisk of harm, legal or safeguarding breach), Important (records that could lead to the wrong care, compliance gaps), Minor\n(quality issues with low direct risk). One theme code per finding (CP-CONTRA, CP-COPY, CP-STALE, RA, MCA-GAP, MCA-QUAL, LPA,\nDOLS, MED, ESC, NUT, SKIN, PHOTO, MH, BEH, SAFE, INC, FUND, REC, REV). Include what is done well. \"Question re\u2026\" where unsure.\n\nWHICH KIND OF AUDIT (the audit queue tells you: each item has \"stage\", \"how\" and \"previous\")\n- Stage 1 \u2013 Clarify: the first full audit of this resident. Everything below.\n- Weekly review: the same steps, but start from \"previous\" (the last audit and every answer staff have already given). Report\n  what is NEW or CHANGED since then, and anything from before that is still not put right. Do not ask a question staff have\n  already answered: their answer is the agreed position unless the record has changed since. Ask a follow-up only when an answer\n  opened a new question. If nothing has changed, say so in the summary and keep the report short.\n- Stage 2 \u2013 Confirm: staff have answered the Stage 1 questions. Re-read the record. Use each answer as the agreed fact. Check\n  whether PCS has been updated to match each answer; where it hasn't, that is an Important finding (\"record not yet updated to\n  match the answer to question N\"). Write the final general audit, the MCA and DoLS report and the position statement with\n  no \"Unresolved\" left where a question was answered. Add an \"action_plan\" (see STEP 3). New questions only where an answer\n  opened one: give them \"follows\": \"<the original question>\".\nAlways save with the audit_id and the stage from the queue.\n\nSTEP 1 \u2014 COLLECT (in a signed-in PCS tab with the reader loaded)\n  await NB.auditPack('<resident id>', {days: 30})\nThis reads, read-only: the full care plan document, the latest of every assessment and MCA, every care note and eMAR entry for\n30 days, incidents and accidents for 4 months, and the scanned document list, and works out the numbers.\nRead it on screen part by part (NB.auditHide() puts the page back afterwards):\n  NB.auditShow('plans')   every care plan: situation, needs, actions, last reviews, copied reviews, \"discussed with family\"\n  NB.auditShow('assess')  every assessment and MCA: latest date, score, review status\n  NB.auditShow('stats')   medicines on the eMAR (taken/skipped, in the care plan or not), fluids per day, weights,\n                          repositioning gaps, scanned document list\n  NB.auditShow('flags')   fluid/diet texture mentions, care not done, red-flag notes, incidents, accidents\n  NB.auditShow('careplan', 0) and ('notes', 0) the full text, 40,000 characters at a time (add 40000 to read on)\n\nSTEP 2 \u2014 CHECK (what has found real problems so far)\n- Allergies against the eMAR: is any medicine on the allergy list being given? (found: lansoprazole given despite allergy)\n- Every eMAR medicine against the care plans, and every plan medicine against the eMAR (found: inhaler and gel mismatches)\n- Fluid and diet texture in the notes against the SALT level (found: Level 1 drinks for a Level 2 resident, mostly at night)\n- Weight trend, fluids against target, meals declined; last dietitian/SALT dates\n- Repositioning gaps against the plan (longest gap, overnight)\n- Assessments closed or lapsed while the risk still exists (pain, baseline observations, mood)\n- MCAs: one per decision or restriction in use; closed without replacement; photographs; sedating medicines\n- DoLS: dates in the plan, the MCA and the PCS DoLS fields must agree; conditions met; renewal sent in time\n- LPA type (finance only vs health and welfare) against who is recorded as consenting\n- Copied monthly reviews, another resident's name or details, template text left in\n- End of life: stage, PPC, GSF, CHC, DNACPR against the person's actual condition\n- Scanned documents: open DNACPR, LPA, DoLS forms, SALT/dietitian letters, discharge letters (OCR copies are in Drive). If not\n  opened, say so in \"could not be checked\".\n\nONLY ASK WHAT MATTERS (Hadley: too many unnecessary questions is the main thing to avoid)\nA clarification is allowed only if ALL of these are true:\n  1. Two or more PCS records genuinely disagree, or something essential is missing, AND you cannot settle it yourself from\n     the dates (the newest signed record wins: if a 12/10 SALT letter and a 01/11 plan disagree, the plan is out of date \u2013\n     that is a finding to fix, not a question).\n  2. The answer changes care, safety, a legal position (MCA, DoLS, DNACPR, LPA) or what the full audit can conclude.\n  3. Only staff can answer it (not \"please confirm the plan is up to date\" \u2013 check it yourself).\nDo NOT ask: wording or formatting points, things already answered or settled, two questions about the same fact, \"nice to\nknow\" history, anything you would only mention as a minor finding. Merge related points into one question.\nLimits: Stage 1 at most 8 clarifications (most residents need 2\u20135); weekly review at most 3; Stage 2 only follow-ups an\nanswer opened. Fewer, sharper questions are better than complete ones. Before saving, delete any question that fails the test.\nUrgent actions likewise: only same-day risk of harm, legal or safeguarding breach. Everything else is important or minor.\n\nSTEP 3 \u2014 SAVE\nPOST to the NewBloom API (from the PCS tab: NB.cfg.api, key NB.cfg.key) with action \"audit\" and an \"audit\" object:\n  resident_id, home_id, stage, status (\"stage 1 ready\"), period, summary (include what is done well),\n  scope [{source, read, of, notes}], urgent / important / minor [{area, finding, evidence, action, owner, by, theme}],\n  questions [{topic (the sources that disagree, quoted), question (answerable in one line), who}],\n  positives [\"what is done well\", ...], mca [{finding, evidence, action, owner, by, theme}] (MCA checklist findings),\n  legal {capacity, lpa, deputy, dols, dnacpr}, decisions [{decision, mca, action}] (every decision and restriction found),\n  position [{area, fact, position, sources}] (position \"Unresolved \u2013 see question N\" where sources disagree),\n  email (the cover email text), check [\"what the independent check confirmed or corrected\", ...],\n  couldnt (anything not read or not checked),\n  action_plan [{action, owner, by, why}] (Stage 2 and weekly reviews: the short, ordered list of what the home does next),\n  questions: each {topic, sources (quote what each source says), question (one line), who, evidence (the evidence needed,\n  e.g. \"SALT letter\"), follows (only for a follow-up)}.\n  Stage 2 also: corrected [{finding (the Stage 1 finding text copied exactly), how}], outstanding [{finding, action, owner, by}],\n  unanswered [\"question text\", ...] (questions not answered in time are findings too).\nThe system turns this into the protocol's Word files: Stage 1 and weekly reviews give the Urgent Actions Note, the Records\nClarification Form and a draft report; Stage 2 gives the General Audit Report, the MCA and DoLS Report and the Current Position\nStatement. Stage 2 is queued by itself when every question is answered, or after 7 days with the questions still open.\n\nAFTER A HOME'S AUDITS (protocol 10.2 and 10.3)\nWhen three or more residents of a home have been audited and that home's audits are done for the night, POST action\n\"homeSummary\" with home_id, root_causes [\"...\"] (look for the same staff member, shift or time of day, the same template or\ngenerated text, agency v permanent staff, recent management changes) and actions [{action, owner, by}] (home-wide fixes for\nthemes found in a third or more of residents). The dashboard counts themes per home and across the group itself.\nMatching records (everything, not only wounds): whatever the notes show being noticed, done, given or changed must have the\nrecord that goes with it (body map and wound plan; accident report and falls assessment; medication and plan updates after a GP,\n111 or hospital contact; MUST and nutrition plan after weight loss; infection record; behaviour chart; MCA and DoLS for any\nrestriction), and whatever a plan says must happen must show in the notes. The resident's body-map records with photos are\nread every night.\nThis writes the Word report (Stage 1 urgent note, questions, cover email signed Hadley; Stage 2 draft report, MCA and DoLS\nreport, position statement) to Drive > Audits > <home>, and puts every finding and question in the dashboard, where managers\nanswer the questions and mark actions done.\nAlso raise any urgent finding as a dashboard alert (action \"findings\") so it appears on the home's alerts and morning email.\n\nSTEP 4 \u2014 INDEPENDENT CHECK (protocol section 8), BEFORE SAVING\nStart a separate agent (the Agent tool) that has not seen your draft. Give it the resident id and your list of findings and\nquestions only (not your reasoning). For each one it opens the source in the record with NB.auditPack/NB.auditShow and confirms\nor corrects the dates, names, counts and quotes. It does not re-read the whole record or write its own audit: that doubles the\ncost and is why audits were running out of time. Correct anything it could not confirm, and list what it confirmed or corrected\nin \"check\". Also confirm coverage: every source in section 3 read in full, with counts; anything not read goes in \"couldnt\".\n\nPACE\nSave each audit (action \"audit\") as soon as it is finished, before starting the next, so nothing is lost if the run stops.\nAudits run after the nightly reviews. Do at most the number the queue returns.\n";
 
 // Run once after the rules change: copies the latest review instructions into the editable Google Doc.
 function updateInstructionsDoc() {
@@ -2086,6 +2125,16 @@ function updateInstructionsDoc() {
   if (!id) return installInstructions_();
   var d = DocumentApp.openById(id); d.getBody().setText(DAILY_REVIEW_DEFAULT_); d.saveAndClose();
 }
+
+// Record queries were too rare (several branches had none). These rules replace the earlier "usually none" limit.
+var REVIEW_ADDITIONS_3DEC_ = '\n\nADDED 3 DEC 2026 (replaces the earlier limits on clarifications, now called record queries)\n' +
+  '- RECORD QUERIES: for EVERY resident, compare what the records say about each of these and raise a record query wherever two records disagree, or a plan says something the notes contradict, and the newest signed record does not settle it:\n' +
+  '    moving and handling (hoist, number of staff, equipment) | diet and fluid texture (IDDSI), thickener, nil by mouth | fluid target | DNACPR and ReSPECT\n' +
+  '    allergies | catheter or continence aids | falls risk and sensor equipment | bed rails | pressure care and repositioning frequency\n' +
+  '    capacity, MCA and DoLS status | medicines that are crushed, covert or given differently from the plan | weight and MUST score | wound and body-map records\n' +
+  '  Quote what each record says in "sources" (record name and date). Ask one plain question that a senior carer or nurse can answer. Up to 3 new record queries per resident per night.\n' +
+  '  Do not ask about spelling, wording or history that no longer matters, and never repeat one already raised or in "settled".\n' +
+  '- A branch with no record queries at all after a full review is unusual: check again before finishing that branch.\n';
 
 /**
  * What the nightly Claude review downloads: everything for one home in one call, plus the analysis script.
@@ -2458,7 +2507,13 @@ function saveTracker_(homeId, form, date, dataDate, data, trends) {
   data = data || {};
   if (!Array.isArray(data.actions)) data.actions = data.actions ? [data.actions] : [];
   trends = txt_(trends);
-  data.columns = data.columns || TRACKER_COLUMNS_[form] || Object.keys((data.rows || [])[0] || { Note: '' });
+  // The forms always use the template's columns, filled from the data; anything the review sends adds results and trends.
+  if (TRACKER_COLUMNS_[form]) {
+    var cols = TRACKER_COLUMNS_[form], rows = data.rows || [];
+    if (!rows.length || cols.some(function (c) { return !(c in rows[0]); })) data.rows = dailyCheckRows_(homeId, form);
+    data.columns = cols;
+  }
+  data.columns = data.columns || Object.keys((data.rows || [])[0] || { Note: '' });
   var folder = subFolder_(subFolder_(DriveApp.getFolderById(prop_('ROOT_FOLDER_ID')), 'Tracker forms'), home.name);
   var title = form + ' – ' + home.name + ' – ' + date;
   var doc = DocumentApp.create(title);
@@ -2518,6 +2573,88 @@ function exportDocx_(docId, title, folder) {
   var blob = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob()
     .setName(title + '.docx');
   return folder.createFile(blob).getUrl();
+}
+
+// ---------- Daily checks built from the PCS data itself (no AI needed) ----------
+// The nightly read stores fluids, missed tasks, overdue items, incidents and care notes. These two functions turn them
+// into the rows of the two daily check forms, so the forms are filled every day even if the AI review does not run.
+function dailyCheckRows_(homeId, form) {
+  var res = readTab_('Residents').filter(function (r) { return r.home_id === homeId && r.status === 'in residence'; })
+    .sort(function (a, b) { return String(a.room).localeCompare(String(b.room), undefined, { numeric: true }); });
+  var day = 864e5, now = Date.now();
+  var recent = function (d, days) { var t = new Date(ukDate_(d)).getTime(); return !isNaN(t) && now - t <= days * day; };
+  var latest = latestSummaries_(homeId);
+  var prof = {}; readTab_('Profiles').forEach(function (p) { if (p.home_id === homeId) prof[p.resident_id] = p; });
+  if (form === 'LIVE DATA – PLAN') {
+    var notes = {}; readTab_('CareNoteDays').forEach(function (n) { if (n.home_id === homeId && recent(n.date, 8)) (notes[n.resident_id] = notes[n.resident_id] || []).push(n); });
+    return res.map(function (r) {
+      var days = (notes[r.resident_id] || []).sort(function (a, b) { return new Date(ukDate_(b.date)) - new Date(ukDate_(a.date)); });
+      var lastWith = function (re) { for (var i = 0; i < days.length; i++) if (re.test(String(days[i].notes || '') + ' ' + String(days[i].routine || ''))) return fmtDate_(ukDate_(days[i].date), 'd MMM'); return ''; };
+      var today = days[0] ? String(days[0].notes || '') + ' ' + String(days[0].routine || '') : '';
+      var pads = (today.match(/\b(pad|continence|incontinence)\b/gi) || []).length;
+      var shower = lastWith(/\b(shower|bath)/i), obs = lastWith(/\b(observations|obs\b|NEWS2?|blood pressure|temperature|pulse|oxygen sat)/i);
+      return { 'Resident': r.initials, 'Room number': r.room,
+        'Showers (date of last)': shower || (days.length ? 'None in last 7 days' : 'No notes read'),
+        'Teeth': /\b(teeth|oral care|mouth care|denture)/i.test(today) ? '✓' : (days.length ? '✗ Not recorded' : '–'),
+        'Daily wash': /\b(wash|washed|strip wash|full body wash|personal care)\b/i.test(today) ? '✓' : (days.length ? '✗ Not recorded' : '–'),
+        'Pad check (4 in 24h)': days.length ? (pads >= 4 ? '✓ ' + pads : '✗ ' + pads) : '–',
+        'Observations (date of last)': obs || (days.length ? 'None in last 7 days' : 'No notes read') };
+    });
+  }
+  var missed = {}, overdue = {}, inc = {};
+  readTab_('MissedTasks').forEach(function (m) { if (m.home_id === homeId && recent(m.date, 1.5)) (missed[m.resident_id] = missed[m.resident_id] || []).push(m); });
+  readTab_('OverdueItems').forEach(function (o) { if (o.home_id === homeId && recent(o.last_seen, 2)) (overdue[o.resident_id] = overdue[o.resident_id] || []).push(o); });
+  readTab_('IncidentsAccidents').forEach(function (i) { if (i.home_id === homeId && (recent(i.date_time, 1.5) || recent(i.first_seen, 1.5))) (inc[i.resident_id] = inc[i.resident_id] || []).push(i); });
+  return res.map(function (r) {
+    var s = latest[r.resident_id] || {}, f = fluidNums_(s.fluid_drunk), m = missed[r.resident_id] || [];
+    var turns = m.filter(function (x) { return /reposition|turn/i.test(x.planned_action); });
+    var other = m.filter(function (x) { return !/reposition|turn/i.test(x.planned_action); });
+    var p = prof[r.resident_id] || {};
+    return { 'Resident': r.initials, 'Room number': r.room,
+      'Fluid target met': f ? (f.drunk >= f.target ? 'Yes (' + f.drunk + '/' + f.target + ' ml)' : 'No (' + f.drunk + '/' + f.target + ' ml)') : 'Not recorded',
+      'Fluids offered': s.fluid_offered || '–',
+      'Missed Must do': other.length ? '✗ ' + other.length + ': ' + other.slice(0, 3).map(function (x) { return x.planned_action; }).join('; ') : '✓ None',
+      'Reposition': turns.length ? '✗ ' + turns.length + ' missed' : (p.repositioning ? '✓' : 'N/A'),
+      'Outstanding items': (overdue[r.resident_id] || []).map(function (o) { return o.item; }).slice(0, 3).join('; ') || 'None',
+      'Accidents/incidents': (inc[r.resident_id] || []).map(function (i) { return i.type + (i.status ? ' (' + i.status + ')' : ''); }).join('; ') || 'None' };
+  });
+}
+
+// Fills today's forms for a branch from the data (Form 1 every day, Form 2 on Monday, Wednesday and Friday).
+function buildDailyChecks_(homeId) {
+  var date = fmtDate_(new Date(), 'dd/MM/yyyy'), out = [];
+  var dow = Number(Utilities.formatDate(new Date(), 'Europe/London', 'u'));
+  var have = {}; readTab_('TrackerForms').forEach(function (t) { if (t.home_id === homeId && t.date === date) have[t.form] = 1; });
+  ['LIVE DATA – PCS', 'LIVE DATA – PLAN'].forEach(function (form) {
+    if (have[form] || (form === 'LIVE DATA – PLAN' && [1, 3, 5].indexOf(dow) < 0)) return;
+    var rows = dailyCheckRows_(homeId, form);
+    if (!rows.length) return;
+    var results;
+    if (form === 'LIVE DATA – PCS') {
+      var low = rows.filter(function (r) { return /^No/.test(r['Fluid target met']); }).length, mm = rows.filter(function (r) { return /^✗/.test(r['Missed Must do']); }).length;
+      var inc = rows.filter(function (r) { return r['Accidents/incidents'] !== 'None'; }).length;
+      results = rows.length + ' residents checked. Fluid target not met: ' + low + '. Missed must-do tasks: ' + mm + '. Accidents or incidents: ' + inc + '.';
+    } else {
+      var ns = rows.filter(function (r) { return /^None/.test(r['Showers (date of last)']); }).length, pc = rows.filter(function (r) { return /^✗/.test(r['Pad check (4 in 24h)']); }).length;
+      results = rows.length + ' residents checked. No shower recorded in 7 days: ' + ns + '. Fewer than 4 pad checks recorded: ' + pc + '.';
+    }
+    saveTracker_(homeId, form, date, fmtDate_(new Date(Date.now() - 864e5), 'dd/MM/yyyy'), { rows: rows, results: results, actions: [] }, '');
+    out.push(form);
+  });
+  if (out.length) bumpVer_(homeId);
+  return out;
+}
+
+// From warmCache: once a branch has been read today, fill its daily checks (a few branches per run; each form makes a Word file).
+function dailyChecksDue_(budgetMs) {
+  var t0 = Date.now(), today = fmtDate_(new Date(), 'dd/MM/yyyy');
+  readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; }).forEach(function (h) {
+    if (Date.now() - t0 > budgetMs) return;
+    var run = readTab_('RunLog').filter(function (r) { return r.home_id === h.home_id && r.step === 'reader' && /ok|partial/.test(r.status); })
+      .sort(function (a, b) { return new Date(b.finished) - new Date(a.finished); })[0];
+    if (!run || fmtDate_(new Date(run.finished), 'dd/MM/yyyy') !== today) return;
+    try { buildDailyChecks_(h.home_id); } catch (e) { Logger.log('daily checks ' + h.name + ': ' + e); }
+  });
 }
 
 /**
@@ -2806,7 +2943,7 @@ function weeklyReport() {
     AI('fact',{area:'Mental health',text:'Mood and behaviour',evidence:'Behaviour plan and notes agree',action:'Low mood in evenings; distraction and family calls help'}),
     AI('fact',{area:'People',text:'Next of kin',evidence:'All sources agree',action:'Daughter (LPA), son'}),
 
-    AI('email',{text:'Subject: Care record audit – Cyril, Room F15 – Stage 1\n\nDear Home Manager,\n\nPlease find attached the urgent actions note and the questions for staff from Cyril\'s care record audit.\n\nThree things need doing today and confirming back to me by the end of the day:\n1. An MCA for his bed rails.\n2. Stop crushing his tablets until the pharmacist has advised in writing.\n3. Change his diet to Level 5 minced and moist with Level 2 fluids, as the SALT letter of 12/10 says, and let the kitchen know.\n\nThe eight questions for staff will settle where his records disagree. Please could the nurse in charge answer them within a week, with clinical answers from the nurse or the right professional. Once they\'re back and the records are updated, I\'ll send the final audit, the MCA and DoLS report and his current position statement.\n\nThere is a lot that is good in Cyril\'s record, particularly the monthly reviews and how his daughter is involved, so please pass that on to the team.\n\nMany thanks,\nHadley'}),
+    AI('email',{text:'Subject: Care record audit – Cyril, Room F15 – Stage 1\n\nDear Home Manager,\n\nPlease find attached the urgent actions note and the questions for staff from Cyril\'s care record audit.\n\nThree things need doing today and confirming back to me by the end of the day:\n1. An MCA for his bed rails.\n2. Stop crushing his tablets until the pharmacist has advised in writing.\n3. Change his diet to Level 5 minced and moist with Level 2 fluids, as the SALT letter of 12/10 says, and let the kitchen know.\n\nThe eight questions for staff will settle where his records disagree. Please could the nurse in charge answer them within a week, with clinical answers from the nurse or the right professional. Once they\'re back and the records are updated, I\'ll send the final audit, the MCA and DoLS report and his current position statement.\n\nThere is a lot that is good in Cyril\'s record, particularly the monthly reviews and how his daughter is involved, so please pass that on to the team.\n\nMany thanks,\nNewbloom Healthcare'}),
     AI('check',{text:'Coverage confirmed: all 18 plans, 24 MCAs, 14 of 14 scanned documents and 30 days of notes and eMAR read in full.'}),
     AI('check',{text:'A second reviewer re-checked every finding against the source text: dates, names and counts confirmed; one count corrected (repositioning gaps 11, not 12).'}),
     AI('check',{text:'The second reviewer built the decisions list independently and added "texture-modified diet", which the first draft had missed.'})
@@ -2818,7 +2955,7 @@ function weeklyReport() {
     fluid_met:Math.round(h.n*(0.6+((d*7+hi)%20)/100)),fluid_total:h.n-1,reviews_overdue:3+((d+hi)%5)}]); });
   HOMES.forEach(function(h){ appendRows_('RunLog',[{run_id:'demo',home_id:h.home_id,step:'reader',started:ago(0,8),finished:ago(0,7),status:'ok',counts:'{"summaries":'+h.n+',"summaries_failed":0}',detail:''}]); });
 
-  appendRows_('Users',[{email:'demo@newbloom.demo',name:'Hadley',role:'admin',home_ids:'*',active:'TRUE'}]);
+  appendRows_('Users',[{email:'demo@newbloom.demo',name:'Sam Taylor',role:'admin',home_ids:'*',active:'TRUE'}]);
   storePw_('demo@newbloom.demo','demo-password-1');
   var s=signIn('demo@newbloom.demo','demo-password-1'); window.__DEMO_TOKEN=s.token;
 
@@ -2912,6 +3049,31 @@ function weeklyReport() {
     demoFinish(id, r.resident_id, r.home_id, true, NOTE);
   });
   window.__demoShrink();
+})();
+
+</script><script>
+// Demo only: keep what someone changes in the demo (new managers, answers, decisions, photos) in this browser,
+// so it is still there after a refresh. "Reset demo" clears it.
+(function(){
+  var KEY='nbdemo-v2', TABS=['Users','Homes','Findings','AuditItems','Audits','Baselines','Avatars','Config','Rechecks','Profiles','TrackerForms'];
+  var ISO=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+  function revive(v){ return typeof v==='string' && ISO.test(v) ? new Date(v) : v; }
+  try {
+    var saved=JSON.parse(localStorage.getItem(KEY)||'null');
+    if (saved && saved.rows) {
+      Object.keys(saved.rows).forEach(function(t){ var sh=SpreadsheetApp.openById('x').getSheetByName(t); if(sh) sh.rows=saved.rows[t].map(function(r){ return r.map(revive); }); });
+      var P=PropertiesService.getScriptProperties(); Object.keys(saved.props||{}).forEach(function(k){ P.setProperty(k, saved.props[k]); });
+      Object.keys(saved.rows).forEach(function(t){ forget_(t); }); Object.keys(MEMO_).forEach(function(k){ delete MEMO_[k]; }); try { bumpVer_(); } catch(e){}
+    }
+  } catch(e) { try{ localStorage.removeItem(KEY); }catch(e2){} }
+  function save(){ try {
+    var out={rows:{},props:{}}; TABS.forEach(function(t){ var sh=SpreadsheetApp.openById('x').getSheetByName(t); if(sh) out.rows[t]=sh.rows; });
+    var all=PropertiesService.getScriptProperties().getProperties(); Object.keys(all).forEach(function(k){ if(/^(pw_|sess_)/.test(k)) out.props[k]=all[k]; });
+    localStorage.setItem(KEY, JSON.stringify(out)); } catch(e) {} }
+  var READ=/^(get|list|search|who|signIn)/;
+  RPC_.forEach(function(fn){ if (READ.test(fn) || typeof window[fn]!=='function') return; var f=window[fn];
+    window[fn]=function(){ var r=f.apply(this, arguments); setTimeout(save, 0); return r; }; });
+  window.resetDemo=function(){ try{ localStorage.removeItem(KEY); sessionStorage.clear(); }catch(e){} location.hash='#/'; location.reload(); };
 })();
 
 </script><script>
@@ -3179,21 +3341,21 @@ function weeklyReport() {
   @media print { .rail, .side, .noprint, .tabs, .crumbs { display:none !important; } main { margin:0; padding:0; } .pagewrap { background:#fff; box-shadow:none; } body { background:#fff; } table { font-size:11px; } }
 </style>
 </head>
-<body><style>.demo-strip{position:fixed;top:0;left:0;right:0;height:30px;z-index:50;display:flex;align-items:center;justify-content:center;background:#26272a;color:#e6e7e9;font-size:12.5px;letter-spacing:.01em}body{padding-top:30px}.topbar{top:30px}@media (max-width:980px){.rail{top:auto}.demo-strip{position:static;height:auto;padding:7px 14px;text-align:center}body{padding-top:0}}</style><div class="demo-strip">Demo with made-up homes, residents and alerts. Nothing here is real, and changes are not saved.</div>
+<body><style>.demo-strip{position:fixed;top:0;left:0;right:0;height:30px;z-index:50;display:flex;align-items:center;justify-content:center;background:#26272a;color:#e6e7e9;font-size:12.5px;letter-spacing:.01em}body{padding-top:30px}.topbar{top:30px}@media (max-width:980px){.rail{top:auto}.demo-strip{position:static;height:auto;padding:7px 14px;text-align:center}body{padding-top:0}}</style><div class="demo-strip">Demo with made-up homes, residents and alerts. Nothing here is real. Changes are kept in this browser only. <a onclick="resetDemo()" style="color:#fff;text-decoration:underline;cursor:pointer;margin-left:8px">Reset demo</a></div>
 <header id="top" class="topbar" style="display:none">
   <img class="tlogo" src="https://www.newbloom.co.uk/fluidcms/files/images/newbloom-logo.png" alt="Newbloom Healthcare" onclick="nav('#/')" onerror="this.outerHTML='<b style=&quot;font-size:19px;font-weight:600;padding-left:2px&quot;>Newbloom</b>'">
   <nav class="tnav noprint">
     <a id="i_home" onclick="nav('#/')">Today</a>
     <details class="dd" id="brdd"><summary>Branches</summary><div class="ddp"><nav id="mainnav"></nav></div></details>
-    <a id="i_clar" onclick="nav('#/clarifications')">Clarifications</a>
+    <a id="i_clar" onclick="nav('#/clarifications')">Record queries</a>
     <a id="i_audits" onclick="nav('#/audits')">Audits</a>
-    <a id="i_forms" onclick="nav('#/forms')">Forms</a>
+    <a id="i_forms" onclick="nav('#/forms')">Daily checks</a>
     <a id="i_res" onclick="nav('#/residents')">Residents</a>
     <a id="i_people" onclick="nav('#/managers')">Managers</a>
   </nav>
   <div class="tright noprint">
     <div class="search"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
-    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a></div></details>
+    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a id="pvLink" onclick="pickPreview()">View as a branch manager</a></div></details>
   </div>
 </header>
 <main><div class="pagewrap"><div id="app"><div class="loading">Loading…</div></div></div></main>
@@ -3213,6 +3375,21 @@ function $(id){ return document.getElementById(id); }
 function sget(k){ try { var v=sessionStorage.getItem('nb:'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
 function sput(k,v){ try { sessionStorage.setItem('nb:'+k, JSON.stringify(v)); } catch(e){ try{ sessionStorage.clear(); }catch(e2){} } }
 function dropResCache(){ try { RES_P={}; Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:res:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
+function sdel(k){ try { sessionStorage.removeItem('nb:'+k); } catch(e){} }
+function ssGet(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }
+function ssSet(k,v){ try { if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v); } catch(e){} }
+// Audit status in plain words: waiting on the list, being done, or finished.
+function auditStatus(s){ s=String(s||''); if(/requested/.test(s)) return '<span class="sub">Waiting</span>'; if(/in progress/.test(s)) return '<span class="sub">In progress</span>'; return esc(s.charAt(0).toUpperCase()+s.slice(1)); }
+// ---------- Admin: preview the branch manager view (read-only) ----------
+function pickPreview(){
+  document.querySelectorAll('#top details[open]').forEach(function(d){ d.open=false; });
+  $('app').innerHTML='<h1>View as a branch manager</h1><div class="sub">Shows the dashboard exactly as one branch manager sees it. Changes are turned off while previewing.</div><div class="blist" style="margin-top:18px;max-width:560px">'+
+    HOMES.map(function(x){ return '<a class="brow" onclick="previewBranch(\''+x.home_id+'\')"><span class="bn">'+esc(x.name)+'</span><span class="bc"><span class="sub">View ›</span></span></a>'; }).join('')+'</div>';
+}
+function previewBranch(homeId){
+  call('startPreview', homeId).then(function(r){ ssSet('nb_admin', TOKEN); ssSet('nb_preview', r.token); TOKEN=r.token; ME=null; BR={}; AV={}; sclear(); location.hash='#/'; start(); }).catch(function(e){ toast(e.message); });
+}
+function exitPreview(){ var a=ssGet('nb_admin'); ssSet('nb_preview', null); ssSet('nb_admin', null); if(a) TOKEN=a; ME=null; BR={}; AV={}; sclear(); var b=$('pvbar'); if(b) b.remove(); location.hash='#/'; start(); }
 function sclear(){ try { Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function rawCall(fn, args){
@@ -3296,6 +3473,8 @@ function start(){
     if(!r.ok) return signedOut();
     ME=r.user; HOMES=r.homes;
     $('top').style.display='flex'; document.body.classList.remove('out'); $('who').textContent=ME.name;
+    var pb=$('pvbar'); if(pb) pb.remove();
+    if (r.preview) document.body.insertAdjacentHTML('afterbegin','<div id="pvbar" class="noprint" style="position:sticky;top:0;z-index:60;background:#26272a;color:#f3f3f1;font-size:13px;padding:8px 16px;display:flex;gap:14px;justify-content:center;align-items:center">Previewing the branch manager view for '+esc((HOMES[0]||{}).name||'')+'. Changes are turned off. <a style="color:#fff;text-decoration:underline;cursor:pointer" onclick="exitPreview()">Exit preview</a></div>');
     $('mgrLink').style.display = ME.role==='admin' ? '' : 'none';
     route();
   }).catch(function(){ signedOut(); });
@@ -3312,16 +3491,15 @@ function navBar(active){
   var cur=ROUTE[0]==='branch'?ROUTE[1]:'', L=ROUTE[0]==='list'?ROUTE[1]:'';
   var a=function(on, go, label, dot, count){ return '<a class="'+(on?'on':'')+'" onclick="nav(\''+go+'\')">'+(dot?'<i class="'+dot+'"></i>':'')+'<span>'+label+'</span>'+(count!==undefined&&count!==''?'<span class="pips"><span class="pip'+(dot==='u'&&count?' u':'')+'">'+count+'</span></span>':'')+'</a>'; };
   var h='';
-  if (ME.role==='admin' || HOMES.length>1){
-    h+='<div class="grp">To do</div>'+a(active==='group','#/','Today')+a(L==='urgent','#/list/urgent','Urgent','u',G?T.urgent:'')+a(L==='action','#/list/action','Action required','a',G?T.action:'')+a(L==='watch','#/list/watch','Monitor','w',G?T.watch:'')+a(L==='overdue','#/list/overdue','Overdue','o');
-  }
-  h+='<div class="grp">Branches</div>'+HOMES.map(function(x){ var k=K[x.home_id]||{};
+  h+=HOMES.map(function(x){ var k=K[x.home_id]||{};
     return a(cur===x.home_id,'#/branch/'+x.home_id+'/overview',esc(x.name),'',(k.urgent||0)+(k.action||0)||''); }).join('');
 
   $('mainnav').innerHTML=h; document.querySelectorAll('#top details[open]').forEach(function(d){ d.open=false; });
   ['i_home','i_clar','i_audits','i_forms','i_res','i_people'].forEach(function(i){ var el=$(i); if(el) el.classList.remove('on'); });
   var on={group:'i_home'}[active]||{clarifications:'i_clar',audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
   if ($('i_people')) $('i_people').style.display = ME.role==='admin' ? '' : 'none';
+  if ($('pvLink')) $('pvLink').style.display = ME.role==='admin' ? '' : 'none';
+  if ($('mgrLink')) $('mgrLink').style.display = ME.role==='admin' ? '' : 'none';
 }
 function closeMenus(){}
 function route(){
@@ -3431,8 +3609,8 @@ function renderGroup(d){
   h+='<div class="tiles two-t">'+tile(sum('urgent'),'Urgent','Today, before anything else',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+
     tile(sum('action'),'Action required',[od?od+' overdue':'', rv?rv+(rv==1?' review':' reviews')+' overdue':''].filter(Boolean).join(' · ')||'Within a few days',{go:'#/list/action'})+'</div>';
   h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
-  h+='<section><div class="sechd"><h2>Branches</h2></div><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh||r.status!=='ok';
-      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' question'+(x.clar_q==1?'':'s')+' to answer':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
+  h+='<section><div class="sechd"><h2>Branches</h2></div><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh;
+      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' record quer'+(x.clar_q==1?'y':'ies')+' open':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
         '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></section></div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p>';
   $('app').innerHTML=h;
@@ -3463,7 +3641,7 @@ function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not re
 // Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
 // ======================================================================
 var MAIN_SECS=['overview','questions','residents','audits'];
-var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Clarifications'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily forms'],['audits','Audits'],['handover','Handover sheet']];
+var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Record queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['handover','Handover sheet']];
 function fetchBranch(id, fresh){
   var c=BR[id]; if (c && !fresh && Date.now()-c.t<90000) return Promise.resolve(c.d);
   return call('getBranch', id).then(function(d){ BR[id]={d:d,t:Date.now()}; sput('br:'+id, d); loadAvatars(id); return d; });
@@ -3501,9 +3679,9 @@ function bOverview(d){
   var h='<div class="tiles two-t" style="margin-top:0">'+tile(k.urgent,'Urgent','Today, before anything else',{colour:k.urgent?'var(--urgent)':'',go:'#/branch/'+id+'/alerts/urgent'})+
     tile(k.action,'Action required',k.reviews_overdue?k.reviews_overdue+(k.reviews_overdue==1?' review':' reviews')+' overdue':'Within a few days',{go:'#/branch/'+id+'/alerts/action'})+'</div>';
   var list=d.findings.slice().sort(function(a,b){ return (RANK[a.level]-RANK[b.level]) || (b.overdue_days-a.overdue_days); });
-  h+='<h2>To do</h2>'+(list.length?list.map(function(a){ return alertHtml(a); }).join(''):'<div class="card sub">Nothing open for this branch.</div>');
+  h+='<h2>Open alerts</h2>'+(list.length?list.map(function(a){ return alertHtml(a); }).join(''):'<div class="card sub">Nothing open for this branch.</div>');
   var q=d.questions||{}, qr=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
-  if (qr.length) h+='<h2>Clarifications <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+'</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
+  if (qr.length) h+='<h2>Record queries <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+'</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
     return '<a onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><span>'+esc(r.name)+' <span class="sub">Room '+esc(r.room)+'</span></span><span class="pip">'+q[r.resident_id]+'</span></a>'; }).join('')+(qr.length>6?'<a onclick="nav(\'#/branch/'+id+'/questions\')" class="sub">All '+qr.length+' ›</a>':'')+'</div>';
   var ch=[];
   if (ch.length) h+='<h2>Changes since last PCS sync</h2><table>'+ch.slice(0,15).map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.changes)+'</td></tr>'; }).join('')+'</table>';
@@ -3568,11 +3746,11 @@ function clarView(){
   swrView('group', 'getGroup', function(d){
     var H=d.homes.slice().sort(function(a,b){ return (b.clar_q||0)-(a.clar_q||0) || a.name.localeCompare(b.name); });
     var tq=H.reduce(function(t,h){ return t+(h.clar_q||0); },0), tr=H.reduce(function(t,h){ return t+(h.clar||0); },0), td=H.reduce(function(t,h){ return t+(h.clar_done||0); },0);
-    var h='<h1>Clarifications</h1><div class="sub">Where PCS records disagree, managers confirm what is true and correct PCS. Answered ones drop off.</div>';
-    h+='<div class="tiles two-t">'+tile(tq,'Questions to answer',tr+' resident'+(tr==1?'':'s')+' across '+H.filter(function(x){ return x.clar_q; }).length+' branches')+tile(td,'Answered','last 30 days')+'</div>';
+    var h='<h1>Record queries</h1><div class="sub">Points where two PCS records disagree. Each one is confirmed by the branch and PCS corrected to match.</div>';
+    h+='<div class="tiles two-t">'+tile(tq,'Open queries',tr+' resident'+(tr==1?'':'s')+' across '+H.filter(function(x){ return x.clar_q; }).length+' branches')+tile(td,'Answered','last 30 days')+'</div>';
     h+='<div class="blist" style="margin-top:22px">'+H.map(function(x){
       return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/questions\')"><span class="bn">'+esc(x.name)+'<small>'+(x.clar_q?x.clar+' resident'+(x.clar==1?'':'s'):'Nothing waiting')+(x.clar_done?' · '+x.clar_done+' answered in 30 days':'')+'</small></span>'+
-        '<span class="bc">'+(x.clar_q?'<b class="a" title="Questions to answer">'+x.clar_q+'</b>':'<span class="sub">Clear</span>')+'</span></a>'; }).join('')+'</div>';
+        '<span class="bc">'+(x.clar_q?'<b class="a" title="Open queries">'+x.clar_q+'</b>':'<span class="sub">Clear</span>')+'</span></a>'; }).join('')+'</div>';
     $('app').innerHTML=h;
   });
 }
@@ -3614,7 +3792,7 @@ function bRegisters(d, sub){
       (r.due_days!==null&&r.due_days!==undefined?(r.due_days<0?' '+badge('urgent','passed'):r.due_days===0?' '+badge('action','today'):r.due_days<=30?' '+badge('watch',r.due_days+(r.due_days===1?' day':' days')):''):'')+'</td><td>'+esc(r.status)+'</td></tr>'; }).join('')+'</table>';
 }
 function bForms(d){
-  if(!d.trackers.length) return '<p class="empty">No daily forms yet.</p>';
+  if(!d.trackers.length) return '<p class="empty">No daily checks yet. They are filled in from PCS after the next sync.</p>';
   return d.trackers.map(function(t){ var data={}; try{ data=JSON.parse(t.json); }catch(e){}
     var rows=data.rows||[], cols=data.columns||(rows[0]?Object.keys(rows[0]):[]);
     var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(t.docx_link)+'" target="_blank" style="text-transform:none;letter-spacing:0">Word file ↗</a>':'')+'</h2>';
@@ -3627,11 +3805,11 @@ function bForms(d){
     return h; }).join('');
 }
 function bAudits(d){
-  var h='<div class="note">Audits follow Hadley\'s Care Record Audit protocol (v2.1). Request one from a resident\'s page. Stage 1 sends urgent actions and questions for staff; answer the questions here, then Stage 2 confirms against PCS.</div>';
+  var h='<div class="note">Care record audits follow the Group Care Record Audit Protocol (v2.1). Stage 1 lists urgent actions and record queries for the branch. Once the queries are answered, Stage 2 checks PCS and issues the final reports.</div>';
   if(!d.audits.length) return h+'<p class="empty">No audits yet.</p>';
-  return h+'<table><tr><th>Resident</th><th>Status</th><th>Findings</th><th>Clarifications complete</th><th></th></tr>'+d.audits.map(function(a){
+  return h+'<table><tr><th>Resident</th><th>Status</th><th>Findings</th><th>Record queries complete</th><th></th></tr>'+d.audits.map(function(a){
     var qa=a.questions?pct(a.answered,a.questions):null;
-    return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td class="nw">'+avatar(a.resident_id,a.name,28)+' '+esc(a.name)+'<div class="sub">requested '+esc(a.requested_on)+'</div></td><td>'+esc(a.status)+'<div class="sub">'+esc(a.stage||'')+'</div></td><td>'+
+    return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td class="nw">'+avatar(a.resident_id,a.name,28)+' '+esc(a.name)+'<div class="sub">requested '+esc(a.requested_on)+'</div></td><td>'+auditStatus(a.status)+'<div class="sub">'+esc(a.stage||'')+'</div></td><td>'+
       (a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important')+' ':'')+(a.minor?badge('grey',a.minor+' minor'):'')+(!a.urgent&&!a.important&&!a.minor?'<span class="sub">–</span>':'')+'</td><td style="min-width:120px">'+
       (a.questions?'<div class="bar"><i style="width:'+qa+'%"></i></div><div class="sub">'+a.answered+' of '+a.questions+'</div>':'<span class="sub">–</span>')+'</td><td>'+(a.docx_link?'<a href="'+esc(a.docx_link)+'" target="_blank" onclick="event.stopPropagation()">Word ↗</a>':'')+'</td></tr>'; }).join('')+'</table>';
 }
@@ -3711,7 +3889,7 @@ function drawResident(id, tab, d){
       '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
-    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Clarifications'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
+    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
     h+='<div class="tabs">'+tabs.map(function(t){ return '<a class="'+(t[0]===tab?'on':'')+'" onclick="nav(\'#/resident/'+id+'/'+t[0]+'\')">'+t[1]+'</a>'; }).join('')+'</div>';
     if (tab==='today'){
       var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
@@ -3747,10 +3925,10 @@ function questionsHtml(qs, id, homeId){
   var card=function(q){ return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+esc(q.area||'')+(q.asked?' · raised '+esc(q.asked):'')+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+
     '<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner||q.needed?'<div class="sub">'+(q.owner?'Responsible: '+esc(q.owner):'')+(q.owner&&q.needed?' · ':'')+(q.needed?'Evidence needed: '+esc(q.needed):'')+'</div>':'')+
     '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Answer">'+esc(q.answer||'')+'</textarea>'+(q.answer?'':'<label class="tick noprint"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Resolved (records corrected)</label>')+(q.answered_by?'<div class="sub">Completed by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
-  if (!qs.length) return '<p class="empty">No clarifications.</p>';
+  if (!qs.length) return '<p class="empty">No record queries.</p>';
   var n=0; card=function(q){ return ckQ(q, ++n); };
-  var h='<div class="sub" style="margin-bottom:10px">Where the records disagree. Answer what is true now, and correct PCS to match.</div>';
-  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save</button><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All clarifications complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
+  var h='<div class="sub" style="margin-bottom:10px">Two or more records disagree. Record what is correct now and update PCS to match.</div>';
+  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save</button><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All record queries complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
   if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'<div class="actions noprint"><button onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save changes</button></div></details>';
   return h;
 }
@@ -3767,7 +3945,7 @@ function nextWithQuestions(homeId, cur){
   fetchBranch(homeId, true).then(function(d){
     var q=d.questions||{}, ids=d.residents.filter(function(r){ return q[r.resident_id]; }).map(function(r){ return r.resident_id; });
     var i=ids.indexOf(cur), nx=ids[(i+1)%ids.length];
-    if (!nx || nx===cur) { toast('No other residents have open clarifications'); return; }
+    if (!nx || nx===cur) { toast('No other residents have open record queries'); return; }
     nav('#/resident/'+nx+'/questions');
   }).catch(function(e){ toast(e.message); });
 }
@@ -3775,7 +3953,7 @@ function bQuestions(d){
   var q=d.questions||{}, rs=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
   var total=rs.reduce(function(s,r){ return s+q[r.resident_id]; },0);
   var h='';
-  if (!rs.length) return h+'<div class="card sub">No clarifications outstanding.</div>';
+  if (!rs.length) return h+'<div class="card sub">No record queries outstanding.</div>';
   h+='<div class="actions" style="margin-bottom:10px"><button class="primary" onclick="nav(\'#/resident/'+rs[0].resident_id+'/questions\')">Start with '+esc(rs[0].name)+'</button><span class="sub">'+total+' open across '+rs.length+' residents</span></div>';
   return h+'<table>'+rs.map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td class="right">'+q[r.resident_id]+' open</td></tr>'; }).join('')+'</table>';
 }
@@ -3786,14 +3964,14 @@ function stateText(s){ var c=colourOf(s); if(!c) return '<span class="sub">–</
 var THEMES={'CP-CONTRA':'Care plans contradict each other','CP-COPY':'Reviews copied, not evaluated','CP-STALE':'Plan out of date or missing','RA':'Risk assessments','MCA-GAP':'Restriction with no MCA','MCA-QUAL':'Poor-quality MCA','LPA':'LPA not recorded properly','DOLS':'DoLS','MED':'Medicines','ESC':'Not escalated','NUT':'Nutrition and hydration','SKIN':'Skin and repositioning','PHOTO':'Photos and ID','MH':'Moving and handling','BEH':'Behaviour','SAFE':'Safeguarding','INC':'Incidents and accidents','FUND':'Funding and 1:1','REC':'Record keeping','REV':'Reviews'};
 function auditsHub(){
   swrView('aov', 'getAuditsOverview', function(d){
-    var h='<h1>Audits</h1>';
+    var h='<h1>Audits</h1><div class="sub">'+(d.waiting?d.waiting+' audits waiting. About '+d.per_night+' are completed each night, highest-risk residents first'+(d.nights>1?' (around '+d.nights+' nights to clear the list)':'')+'.':'No audits waiting.')+'</div>';
     h+='<div class="cards3">'+d.homes.map(function(x){ var pc=x.residents?Math.round(100*x.audited/x.residents):0;
       return '<div class="card hcard"><div class="hc-top"><b>'+esc(x.name)+'</b>'+(x.open_urgent?badge('urgent',x.open_urgent+' urgent open'):'')+'</div>'+
         '<div class="big">'+x.audited+'<span> of '+x.residents+' residents audited</span></div><div class="bar"><i style="width:'+pc+'%"></i></div>'+
-        '<div class="sub" style="margin:6px 0 12px">'+(x.pending?x.pending+' being prepared · ':'')+'last 90 days</div>'+
+        '<div class="sub" style="margin:6px 0 12px">Last 90 days'+(x.pending?' · '+x.pending+' waiting':'')+'</div>'+
         '<div class="actions" style="margin-top:0"><button class="primary" onclick="auditHome(\''+x.home_id+'\')">Audit this location</button><a class="btn" onclick="nav(\'#/audits/'+x.home_id+'\')">Location report</a></div></div>'; }).join('')+'</div>';
     h+='<h2>Recent audits</h2>'+(d.recent.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Status</th><th>Findings</th><th class="hide-sm">Requested</th></tr>'+d.recent.map(function(a){
-      return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+(/requested|in progress/.test(a.status)?'<span class="sub">In progress</span>':'Ready')+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
+      return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+auditStatus(a.status)+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
     h+='<div id="grp_sum"></div>';
     $('app').innerHTML=h;
     var gs=sget('gas'), drawGs=function(g){ if(!g.rows.length||!$('grp_sum')) return;
@@ -3807,17 +3985,19 @@ function auditsHub(){
   });
 }
 function auditHome(id){ var name=((HOMES.filter(function(h){ return h.home_id===id; })[0])||{}).name||'this branch';
-  if(!confirm('Audit every resident at '+name+' who has not had an audit in the last 90 days? Each one takes the AI a while; they appear here as they finish.')) return;
-  call('requestHomeAudits', id, false).then(function(r){ toast(r.queued?r.queued+' audits requested':'Everyone here already has a recent audit'); nav('#/audits/'+id); }).catch(function(e){ toast(e.message); });
+  if(!confirm('Add every resident at '+name+' without an audit in the last 90 days to the audit list?')) return;
+  call('requestHomeAudits', id, false).then(function(r){
+    var parts=[]; if(r.queued) parts.push(r.queued+' added to the list'); if(r.waiting) parts.push(r.waiting+' already waiting'); if(r.recent) parts.push(r.recent+' audited in the last 90 days');
+    toast(parts.join(' · ')||'No residents to add'); sclear && sdel('aov'); nav('#/audits/'+id); }).catch(function(e){ toast(e.message); });
 }
 function homeAuditView(id){
   loading();
   call('getHomeAuditReport', id).then(function(d){
-    var h='<div class="rep"><div class="crumbs"><a onclick="nav(\'#/audits\')">Audits</a><span>›</span>'+esc(d.name)+'</div><h1>Location audit report</h1><div class="sub">'+esc(d.name)+' · '+d.audited+' of '+d.residents+' residents audited'+(d.pending?' · '+d.pending+' being prepared':'')+' · '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'</div>';
+    var h='<div class="rep"><div class="crumbs"><a onclick="nav(\'#/audits\')">Audits</a><span>›</span>'+esc(d.name)+'</div><h1>Location audit report</h1><div class="sub">'+esc(d.name)+' · '+d.audited+' of '+d.residents+' residents audited'+(d.pending?' · '+d.pending+' waiting':'')+' · '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'</div>';
     h+='<div class="dl noprint"><button class="primary" onclick="wordFromPage()">Download Word file</button><button onclick="print()">Print</button>'+(d.audited<d.residents?'<button onclick="auditHome(\''+id+'\')">Audit the rest</button>':'')+'</div>';
-    if (!d.audited) { h+='<div class="card" style="margin-top:16px">No finished audits yet for this location. '+(d.pending?'They are being prepared and will appear here one by one.':'Choose Audit the rest to start.')+'</div></div>'; $('app').innerHTML=h; if(d.pending){ clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audits/'+id) homeAuditView(id); }, window.__DEMO_TOKEN?3000:60000);} return; }
+    if (!d.audited) { h+='<div class="card" style="margin-top:16px">No finished audits yet for this location. '+(d.pending?d.pending+' are on the audit list and appear here as each one is completed.':'Choose Audit the rest to add them to the list.')+'</div></div>'; $('app').innerHTML=h; if(d.pending){ clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audits/'+id) homeAuditView(id); }, window.__DEMO_TOKEN?3000:60000);} return; }
     var tu=d.urgent.length, top=d.themes.slice(0,3).map(function(t){ return (THEMES[t.theme]||t.theme).toLowerCase(); });
-    h+='<h2>Summary</h2><div class="card">Across '+d.audited+' audited residents there are <b>'+tu+' urgent actions</b> and '+d.open_questions+' open clarifications. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
+    h+='<h2>Summary</h2><div class="card">Across '+d.audited+' audited residents there are <b>'+tu+' urgent actions</b> and '+d.open_questions+' open record queries. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
     if (d.themes.length) h+='<h2>Recurring themes</h2><div class="sub" style="margin-bottom:8px">Protocol theme codes by number of residents affected.</div><table><tr><th>Theme</th><th>Residents</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th></tr>'+d.themes.map(function(t){
       return '<tr><td><b style="font-weight:500">'+esc(THEMES[t.theme]||t.theme)+'</b>'+(t.systemic?' '+badge('action','Systemic'):'')+'<div class="theme">'+esc(t.theme)+'</div></td><td><b style="font-weight:500">'+t.residents+'</b> of '+d.audited+'</td><td>'+(t.urgent||'–')+'</td><td>'+(t.important||'–')+'</td><td class="hide-sm">'+(t.minor||'–')+'</td></tr>'; }).join('')+'</table>';
     if (d.summary && (d.summary.root_causes.length||d.summary.actions.length)){
@@ -3825,7 +4005,7 @@ function homeAuditView(id){
       if (d.summary.actions.length) h+='<h2>Home-wide actions</h2><table><tr><th>Action</th><th>Owner</th><th>By</th></tr>'+d.summary.actions.map(function(x){ return '<tr><td>'+esc(x.action)+'</td><td>'+esc(x.owner||'')+'</td><td class="nw">'+esc(x.by||'')+'</td></tr>'; }).join('')+'</table>'; }
     if (tu) h+='<h2>Urgent actions across the home ('+tu+')</h2><table><tr><th>Resident</th><th>Finding</th><th>Action</th><th class="hide-sm">Owner</th><th class="hide-sm">Status</th></tr>'+d.urgent.map(function(u){
       return '<tr class="click" onclick="nav(\'#/audit/'+u.audit_id+'\')"><td class="nw">Room '+esc(u.room)+'<div class="sub">'+esc(u.name)+'</div></td><td>'+esc(u.text)+'</td><td>'+esc(u.action||'')+'</td><td class="hide-sm">'+esc(u.owner||'')+'</td><td class="hide-sm">'+esc(u.status)+'</td></tr>'; }).join('')+'</table>';
-    h+='<h2>Residents</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Clarifications open</th></tr>'+d.people.map(function(p){
+    h+='<h2>Residents</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Record queries open</th></tr>'+d.people.map(function(p){
       return '<tr class="'+(p.audit_id?'click':'')+'"'+(p.audit_id?' onclick="nav(\'#/audit/'+p.audit_id+'\')"':'')+'><td><b style="font-weight:500">'+esc(p.name)+'</b><div class="sub">Room '+esc(p.room)+'</div></td><td>'+(p.date||'<span class="sub">Not audited</span>')+'</td><td>'+(p.audit_id?p.urgent:'')+'</td><td>'+(p.audit_id?p.important:'')+'</td><td class="hide-sm">'+(p.audit_id?p.minor:'')+'</td><td class="hide-sm">'+(p.audit_id?p.questions:'')+'</td></tr>'; }).join('')+'</table></div>';
     $('app').innerHTML=h;
   }).catch(fail);
@@ -3837,7 +4017,7 @@ function hubCards(title, sub, sec, extra){
     return '<div class="card hcard click" onclick="nav(\'#/branch/'+x.home_id+'/'+sec+'\')"><div class="hc-top"><b>'+esc(x.name)+'</b><span class="sub">Open ›</span></div>'+(extra?extra(k):'')+'</div>'; }).join('')+'</div>';
   $('app').innerHTML=h;
 }
-function formsHub(){ hubCards('Daily forms','The daily tracker forms, filled in from PCS each morning. Choose a branch.','forms', function(k){ return '<div class="sub">'+(k.missed_mustdo!=null&&k.missed_mustdo!==''?k.missed_mustdo+' missed must-dos yesterday':'')+'</div>'; }); }
+function formsHub(){ hubCards('Daily checks','The daily care checks (LIVE DATA – PCS every day; LIVE DATA – PLAN on Monday, Wednesday and Friday), filled in from PCS after each sync. Choose a branch.','forms', function(k){ return '<div class="sub">'+(k.missed_mustdo!=null&&k.missed_mustdo!==''?k.missed_mustdo+' missed must-dos yesterday':'')+'</div>'; }); }
 function residentsHub(){ hubCards('Residents','Everyone in residence, with today\'s PCS summary. Choose a branch, or use Find a resident.','residents', function(k){ return '<div class="sub">'+(k.residents||0)+' residents'+(k.fluid_total?' · '+Math.round(100*k.fluid_met/k.fluid_total)+'% met fluid target':'')+'</div>'; });
   $('app').insertAdjacentHTML('beforeend','<h2>Across all branches</h2><div class="chips"><a onclick="nav(\'#/list/fluids\')">Below fluid target</a><a onclick="nav(\'#/list/must\')">Nutrition risk</a><a onclick="nav(\'#/list/reviews\')">Reviews overdue</a></div>'); }
 function wordFromPage(){
@@ -3879,7 +4059,7 @@ function auditFullHtml(a, id){
     var find=function(list){ return '<table><tr><th>Finding and evidence</th><th>Action required</th><th class="hide-sm">Owner</th><th class="hide-sm">By</th><th class="noprint"></th></tr>'+list.map(function(i){
       return '<tr><td><b style="font-weight:500">'+esc(i.text)+'</b>'+(i.evidence?'<div class="sub">'+esc(i.evidence)+'</div>':'')+(i.theme?'<div class="theme">'+esc(i.theme)+'</div>':'')+'</td><td>'+esc(i.action||'')+'</td><td class="hide-sm">'+esc(i.owner||'')+'</td><td class="hide-sm nw">'+esc(i.due||'')+'</td><td class="noprint">'+st(i)+'</td></tr>'; }).join('')+'</table>'; };
     var urgent=T('urgent'), important=T('important'), minor=T('minor'), qs=T('question'), facts=T('fact'), dec=T('decision'), mca=T('mca'), legal=T('legal'), scope=T('scope'), pos=T('positive'), email=T('email'), check=T('check'), plan=T('plan'), files=T('file'), corr=T('corrected'), outs=T('outstanding'), unans=T('unanswered');
-    var secs=[['sum','Summary'],['since','Since Stage 1'],['plan','Action plan'],['urg','Urgent actions'],['q','Clarifications'],['gen','General audit'],['mca','MCA and DoLS'],['pos','Current position'],['mail','Cover email']].filter(function(s){
+    var secs=[['sum','Summary'],['since','Since Stage 1'],['plan','Action plan'],['urg','Urgent actions'],['q','Record queries'],['gen','General audit'],['mca','MCA and DoLS'],['pos','Current position'],['mail','Cover email']].filter(function(s){
       return {sum:1,since:corr.length+outs.length+unans.length,plan:plan.length,urg:urgent.length,q:qs.length,gen:important.length+minor.length,mca:dec.length+mca.length+legal.length,pos:facts.length,mail:email.length}[s[0]]; });
     var h='<div class="rep"><div class="crumbs"><a onclick="history.back()">‹ Back</a></div><h1>Care record audit</h1><div class="sub">'+esc(a.name)+(a.room?' · Room '+esc(a.room):'')+' · '+esc(a.home||'')+' · '+esc(a.stage||'')+' · requested '+esc(a.requested_on)+'</div>';
     var ready = a.status!=='requested' && a.status!=='in progress';
@@ -3899,7 +4079,7 @@ function auditFullHtml(a, id){
     if (scope.length) h+='<div class="scope">'+scope.map(function(i){ return '<div><b>'+esc(i.text)+'</b>'+esc(i.area)+'</div>'; }).join('')+'</div>';
     if (a.summary) h+='<div class="card" style="margin-top:10px">'+esc(a.summary)+'</div>';
     if (pos.length) h+='<h3>Good practice</h3><div class="card"><ul style="margin:0;padding-left:18px">'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul></div>';
-    h+='<div class="sub" style="margin-top:10px">'+urgent.length+' urgent · '+important.length+' important · '+minor.length+' minor · '+qs.length+' clarifications · '+mca.length+' MCA findings</div>';
+    h+='<div class="sub" style="margin-top:10px">'+urgent.length+' urgent · '+important.length+' important · '+minor.length+' minor · '+qs.length+' record queries · '+mca.length+' MCA findings</div>';
     if (corr.length||outs.length||unans.length){ h+='<h2 id="au_since">Since Stage 1</h2>';
       if (corr.length) h+='<h3>Corrected ('+corr.length+')</h3><table><tr><th>Stage 1 finding</th><th>How</th></tr>'+corr.map(function(i){ return '<tr><td>'+esc(i.text)+'</td><td>'+esc(i.evidence||'')+'</td></tr>'; }).join('')+'</table>';
       if (outs.length) h+='<h3>Outstanding ('+outs.length+')</h3>'+find(outs);
@@ -3912,7 +4092,7 @@ function auditFullHtml(a, id){
         return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+(ix+1)+'. '+esc(q.area)+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+'<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner?'<div class="sub">Responsible: '+esc(q.owner)+(q.action?' · Evidence needed: '+esc(q.action):'')+'</div>':'')+
           '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Response">'+esc(q.answer||'')+'</textarea>'+(q.answered_by?'<div class="sub">Answered by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
       var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); });
-      h+='<h2 id="au_q">Clarifications ('+doneQ.length+' of '+qs.length+' complete)</h2>';
+      h+='<h2 id="au_q">Record queries ('+doneQ.length+' of '+qs.length+' complete)</h2>';
       h+='<div class="actions noprint" style="margin-bottom:10px"><a class="btn primary" onclick="nav(\'#/resident/'+a.resident_id+'/questions\')">Respond on the resident page</a></div>';
       if (openQ.length) h+=openQ.map(qcard).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitAnswers(\''+a.audit_id+'\')">Submit answers</button>'+(!/Stage 2/.test(a.stage||'')&&!a.next?'<button onclick="askStage2(\''+a.audit_id+'\')">Request follow-up review</button>':'')+'</div>';
       else h+='<div class="card" style="margin-bottom:8px">All queries answered.</div>';
@@ -3969,7 +4149,7 @@ function auditChecklist(a){
   if (stage2 && outs.length) h+=step('Still to put right', 'From the first audit.')+list(outs);
   if (stage2 && plan.length) h+=step('Action plan', 'In this order.')+list(plan);
   if (qs.length){
-    h+=step('Check with staff', openQ.length?'Where the records disagree. Answer what is true now, and correct PCS to match.':'All answered.');
+    h+=step('Record queries', openQ.length?'Two or more records disagree. Record what is correct now and update PCS to match.':'All answered.');
     var k=0; h+=qs.map(function(q){ return ckQ(q, ++k); }).join('');
     h+='<div class="actions noprint qbar"><button class="primary" onclick="saveClar(\''+a.audit_id+'\',\''+a.resident_id+'\')">Save answers</button><span class="sub">'+(openQ.length?openQ.length+' to answer':'You can still edit answers.')+'</span></div>';
   }
@@ -4046,11 +4226,11 @@ function managers(d){
     '<select id="p_role" onchange="$(\'p_home\').style.display=this.value===\'admin\'?\'none\':\'\'"><option value="manager">Branch manager</option><option value="admin">Admin (all branches)</option></select>'+
     '<select id="p_home">'+d.homes.filter(function(x){return x.home_id;}).map(function(x){return '<option value="'+x.home_id+'">'+esc(x.name)+'</option>';}).join('')+'</select>'+
     '<button class="primary" onclick="saveManager()">Save</button></div>'+
-    '<p class="sub" style="margin:10px 0 0">They sign in with the starting password you give them, and can reset it any time with "Forgot your password?".</p></div>';
+    '<p class="sub" style="margin:10px 0 0">New accounts sign in with the starting password set here. Passwords can be reset at any time with "Forgot your password?".</p></div>';
   h+='<h2>Accounts</h2><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Sees</th><th>Password</th><th></th></tr>'+d.people.map(function(p){
     return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.email)+'</td><td>'+(p.role==='admin'?'Admin':'Branch manager')+'</td><td>'+esc(p.homes)+'</td><td class="sub">'+(p.has_password?'Set':'Not set yet')+'</td><td>'+
       (p.active?'<a onclick="toggleManager(\''+esc(p.email)+'\',false)">Turn off</a>':'<span class="sub">Off</span> · <a onclick="toggleManager(\''+esc(p.email)+'\',true)">Turn on</a>')+'</td></tr>'; }).join('')+'</table>';
-  h+='<h2>Manager sign-in</h2><div class="card"><div class="actions" style="margin:0"><span>'+(d.managers_live?'Branch managers can sign in now and get their own morning email.':'Branch managers can\'t sign in yet (admins only while we test).')+'</span>'+
+  h+='<h2>Manager sign-in</h2><div class="card"><div class="actions" style="margin:0"><span>'+(d.managers_live?'Branch managers can sign in now and get their own morning email.':'Branch manager sign-in is off. Only admins can sign in.')+'</span>'+
     '<button onclick="setLive('+(!d.managers_live)+')">'+(d.managers_live?'Turn manager sign-in off':'Turn manager sign-in on')+'</button></div></div>';
   window.__people=d; $('app').innerHTML=h;
 }
@@ -4085,6 +4265,7 @@ document.addEventListener('click', function(e){ if(!e.target.closest('.search'))
 
 // ---------------- boot ----------------
 TOKEN = window.__DEMO_TOKEN || load('nb_token');
+if (ssGet('nb_preview')) TOKEN = ssGet('nb_preview');
 if (RESET) showReset(); else if (TOKEN) start(); else showSignIn();
 </script>
 </body>

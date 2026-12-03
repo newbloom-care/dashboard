@@ -260,15 +260,15 @@
   <nav class="tnav noprint">
     <a id="i_home" onclick="nav('#/')">Today</a>
     <details class="dd" id="brdd"><summary>Branches</summary><div class="ddp"><nav id="mainnav"></nav></div></details>
-    <a id="i_clar" onclick="nav('#/clarifications')">Clarifications</a>
+    <a id="i_clar" onclick="nav('#/clarifications')">Record queries</a>
     <a id="i_audits" onclick="nav('#/audits')">Audits</a>
-    <a id="i_forms" onclick="nav('#/forms')">Forms</a>
+    <a id="i_forms" onclick="nav('#/forms')">Daily checks</a>
     <a id="i_res" onclick="nav('#/residents')">Residents</a>
     <a id="i_people" onclick="nav('#/managers')">Managers</a>
   </nav>
   <div class="tright noprint">
     <div class="search"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
-    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a onclick="nav('#/password')">Change password</a><a onclick="doSignOut()">Sign out</a></div></details>
+    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a id="pvLink" onclick="pickPreview()">View as a branch manager</a><a onclick="nav('#/password')">Change password</a><a onclick="doSignOut()">Sign out</a></div></details>
   </div>
 </header>
 <main><div class="pagewrap"><div id="app"><div class="loading">Loading…</div></div></div></main>
@@ -288,6 +288,21 @@ function $(id){ return document.getElementById(id); }
 function sget(k){ try { var v=sessionStorage.getItem('nb:'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
 function sput(k,v){ try { sessionStorage.setItem('nb:'+k, JSON.stringify(v)); } catch(e){ try{ sessionStorage.clear(); }catch(e2){} } }
 function dropResCache(){ try { RES_P={}; Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:res:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
+function sdel(k){ try { sessionStorage.removeItem('nb:'+k); } catch(e){} }
+function ssGet(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }
+function ssSet(k,v){ try { if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v); } catch(e){} }
+// Audit status in plain words: waiting on the list, being done, or finished.
+function auditStatus(s){ s=String(s||''); if(/requested/.test(s)) return '<span class="sub">Waiting</span>'; if(/in progress/.test(s)) return '<span class="sub">In progress</span>'; return esc(s.charAt(0).toUpperCase()+s.slice(1)); }
+// ---------- Admin: preview the branch manager view (read-only) ----------
+function pickPreview(){
+  document.querySelectorAll('#top details[open]').forEach(function(d){ d.open=false; });
+  $('app').innerHTML='<h1>View as a branch manager</h1><div class="sub">Shows the dashboard exactly as one branch manager sees it. Changes are turned off while previewing.</div><div class="blist" style="margin-top:18px;max-width:560px">'+
+    HOMES.map(function(x){ return '<a class="brow" onclick="previewBranch(\''+x.home_id+'\')"><span class="bn">'+esc(x.name)+'</span><span class="bc"><span class="sub">View ›</span></span></a>'; }).join('')+'</div>';
+}
+function previewBranch(homeId){
+  call('startPreview', homeId).then(function(r){ ssSet('nb_admin', TOKEN); ssSet('nb_preview', r.token); TOKEN=r.token; ME=null; BR={}; AV={}; sclear(); location.hash='#/'; start(); }).catch(function(e){ toast(e.message); });
+}
+function exitPreview(){ var a=ssGet('nb_admin'); ssSet('nb_preview', null); ssSet('nb_admin', null); if(a) TOKEN=a; ME=null; BR={}; AV={}; sclear(); var b=$('pvbar'); if(b) b.remove(); location.hash='#/'; start(); }
 function sclear(){ try { Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function rawCall(fn, args){
@@ -371,6 +386,8 @@ function start(){
     if(!r.ok) return signedOut();
     ME=r.user; HOMES=r.homes;
     $('top').style.display='flex'; document.body.classList.remove('out'); $('who').textContent=ME.name;
+    var pb=$('pvbar'); if(pb) pb.remove();
+    if (r.preview) document.body.insertAdjacentHTML('afterbegin','<div id="pvbar" class="noprint" style="position:sticky;top:0;z-index:60;background:#26272a;color:#f3f3f1;font-size:13px;padding:8px 16px;display:flex;gap:14px;justify-content:center;align-items:center">Previewing the branch manager view for '+esc((HOMES[0]||{}).name||'')+'. Changes are turned off. <a style="color:#fff;text-decoration:underline;cursor:pointer" onclick="exitPreview()">Exit preview</a></div>');
     $('mgrLink').style.display = ME.role==='admin' ? '' : 'none';
     route();
   }).catch(function(){ signedOut(); });
@@ -387,16 +404,15 @@ function navBar(active){
   var cur=ROUTE[0]==='branch'?ROUTE[1]:'', L=ROUTE[0]==='list'?ROUTE[1]:'';
   var a=function(on, go, label, dot, count){ return '<a class="'+(on?'on':'')+'" onclick="nav(\''+go+'\')">'+(dot?'<i class="'+dot+'"></i>':'')+'<span>'+label+'</span>'+(count!==undefined&&count!==''?'<span class="pips"><span class="pip'+(dot==='u'&&count?' u':'')+'">'+count+'</span></span>':'')+'</a>'; };
   var h='';
-  if (ME.role==='admin' || HOMES.length>1){
-    h+='<div class="grp">To do</div>'+a(active==='group','#/','Today')+a(L==='urgent','#/list/urgent','Urgent','u',G?T.urgent:'')+a(L==='action','#/list/action','Action required','a',G?T.action:'')+a(L==='watch','#/list/watch','Monitor','w',G?T.watch:'')+a(L==='overdue','#/list/overdue','Overdue','o');
-  }
-  h+='<div class="grp">Branches</div>'+HOMES.map(function(x){ var k=K[x.home_id]||{};
+  h+=HOMES.map(function(x){ var k=K[x.home_id]||{};
     return a(cur===x.home_id,'#/branch/'+x.home_id+'/overview',esc(x.name),'',(k.urgent||0)+(k.action||0)||''); }).join('');
 
   $('mainnav').innerHTML=h; document.querySelectorAll('#top details[open]').forEach(function(d){ d.open=false; });
   ['i_home','i_clar','i_audits','i_forms','i_res','i_people'].forEach(function(i){ var el=$(i); if(el) el.classList.remove('on'); });
   var on={group:'i_home'}[active]||{clarifications:'i_clar',audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
   if ($('i_people')) $('i_people').style.display = ME.role==='admin' ? '' : 'none';
+  if ($('pvLink')) $('pvLink').style.display = ME.role==='admin' ? '' : 'none';
+  if ($('mgrLink')) $('mgrLink').style.display = ME.role==='admin' ? '' : 'none';
 }
 function closeMenus(){}
 function route(){
@@ -506,8 +522,8 @@ function renderGroup(d){
   h+='<div class="tiles two-t">'+tile(sum('urgent'),'Urgent','Today, before anything else',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+
     tile(sum('action'),'Action required',[od?od+' overdue':'', rv?rv+(rv==1?' review':' reviews')+' overdue':''].filter(Boolean).join(' · ')||'Within a few days',{go:'#/list/action'})+'</div>';
   h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
-  h+='<section><div class="sechd"><h2>Branches</h2></div><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh||r.status!=='ok';
-      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' question'+(x.clar_q==1?'':'s')+' to answer':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
+  h+='<section><div class="sechd"><h2>Branches</h2></div><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh;
+      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' record quer'+(x.clar_q==1?'y':'ies')+' open':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
         '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></section></div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p>';
   $('app').innerHTML=h;
@@ -538,7 +554,7 @@ function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not re
 // Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
 // ======================================================================
 var MAIN_SECS=['overview','questions','residents','audits'];
-var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Clarifications'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily forms'],['audits','Audits'],['handover','Handover sheet']];
+var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Record queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['handover','Handover sheet']];
 function fetchBranch(id, fresh){
   var c=BR[id]; if (c && !fresh && Date.now()-c.t<90000) return Promise.resolve(c.d);
   return call('getBranch', id).then(function(d){ BR[id]={d:d,t:Date.now()}; sput('br:'+id, d); loadAvatars(id); return d; });
@@ -576,9 +592,9 @@ function bOverview(d){
   var h='<div class="tiles two-t" style="margin-top:0">'+tile(k.urgent,'Urgent','Today, before anything else',{colour:k.urgent?'var(--urgent)':'',go:'#/branch/'+id+'/alerts/urgent'})+
     tile(k.action,'Action required',k.reviews_overdue?k.reviews_overdue+(k.reviews_overdue==1?' review':' reviews')+' overdue':'Within a few days',{go:'#/branch/'+id+'/alerts/action'})+'</div>';
   var list=d.findings.slice().sort(function(a,b){ return (RANK[a.level]-RANK[b.level]) || (b.overdue_days-a.overdue_days); });
-  h+='<h2>To do</h2>'+(list.length?list.map(function(a){ return alertHtml(a); }).join(''):'<div class="card sub">Nothing open for this branch.</div>');
+  h+='<h2>Open alerts</h2>'+(list.length?list.map(function(a){ return alertHtml(a); }).join(''):'<div class="card sub">Nothing open for this branch.</div>');
   var q=d.questions||{}, qr=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
-  if (qr.length) h+='<h2>Clarifications <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+'</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
+  if (qr.length) h+='<h2>Record queries <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+'</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
     return '<a onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><span>'+esc(r.name)+' <span class="sub">Room '+esc(r.room)+'</span></span><span class="pip">'+q[r.resident_id]+'</span></a>'; }).join('')+(qr.length>6?'<a onclick="nav(\'#/branch/'+id+'/questions\')" class="sub">All '+qr.length+' ›</a>':'')+'</div>';
   var ch=[];
   if (ch.length) h+='<h2>Changes since last PCS sync</h2><table>'+ch.slice(0,15).map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.changes)+'</td></tr>'; }).join('')+'</table>';
@@ -643,11 +659,11 @@ function clarView(){
   swrView('group', 'getGroup', function(d){
     var H=d.homes.slice().sort(function(a,b){ return (b.clar_q||0)-(a.clar_q||0) || a.name.localeCompare(b.name); });
     var tq=H.reduce(function(t,h){ return t+(h.clar_q||0); },0), tr=H.reduce(function(t,h){ return t+(h.clar||0); },0), td=H.reduce(function(t,h){ return t+(h.clar_done||0); },0);
-    var h='<h1>Clarifications</h1><div class="sub">Where PCS records disagree, managers confirm what is true and correct PCS. Answered ones drop off.</div>';
-    h+='<div class="tiles two-t">'+tile(tq,'Questions to answer',tr+' resident'+(tr==1?'':'s')+' across '+H.filter(function(x){ return x.clar_q; }).length+' branches')+tile(td,'Answered','last 30 days')+'</div>';
+    var h='<h1>Record queries</h1><div class="sub">Points where two PCS records disagree. Each one is confirmed by the branch and PCS corrected to match.</div>';
+    h+='<div class="tiles two-t">'+tile(tq,'Open queries',tr+' resident'+(tr==1?'':'s')+' across '+H.filter(function(x){ return x.clar_q; }).length+' branches')+tile(td,'Answered','last 30 days')+'</div>';
     h+='<div class="blist" style="margin-top:22px">'+H.map(function(x){
       return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/questions\')"><span class="bn">'+esc(x.name)+'<small>'+(x.clar_q?x.clar+' resident'+(x.clar==1?'':'s'):'Nothing waiting')+(x.clar_done?' · '+x.clar_done+' answered in 30 days':'')+'</small></span>'+
-        '<span class="bc">'+(x.clar_q?'<b class="a" title="Questions to answer">'+x.clar_q+'</b>':'<span class="sub">Clear</span>')+'</span></a>'; }).join('')+'</div>';
+        '<span class="bc">'+(x.clar_q?'<b class="a" title="Open queries">'+x.clar_q+'</b>':'<span class="sub">Clear</span>')+'</span></a>'; }).join('')+'</div>';
     $('app').innerHTML=h;
   });
 }
@@ -689,7 +705,7 @@ function bRegisters(d, sub){
       (r.due_days!==null&&r.due_days!==undefined?(r.due_days<0?' '+badge('urgent','passed'):r.due_days===0?' '+badge('action','today'):r.due_days<=30?' '+badge('watch',r.due_days+(r.due_days===1?' day':' days')):''):'')+'</td><td>'+esc(r.status)+'</td></tr>'; }).join('')+'</table>';
 }
 function bForms(d){
-  if(!d.trackers.length) return '<p class="empty">No daily forms yet.</p>';
+  if(!d.trackers.length) return '<p class="empty">No daily checks yet. They are filled in from PCS after the next sync.</p>';
   return d.trackers.map(function(t){ var data={}; try{ data=JSON.parse(t.json); }catch(e){}
     var rows=data.rows||[], cols=data.columns||(rows[0]?Object.keys(rows[0]):[]);
     var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(t.docx_link)+'" target="_blank" style="text-transform:none;letter-spacing:0">Word file ↗</a>':'')+'</h2>';
@@ -702,11 +718,11 @@ function bForms(d){
     return h; }).join('');
 }
 function bAudits(d){
-  var h='<div class="note">Audits follow Hadley\'s Care Record Audit protocol (v2.1). Request one from a resident\'s page. Stage 1 sends urgent actions and questions for staff; answer the questions here, then Stage 2 confirms against PCS.</div>';
+  var h='<div class="note">Care record audits follow the Group Care Record Audit Protocol (v2.1). Stage 1 lists urgent actions and record queries for the branch. Once the queries are answered, Stage 2 checks PCS and issues the final reports.</div>';
   if(!d.audits.length) return h+'<p class="empty">No audits yet.</p>';
-  return h+'<table><tr><th>Resident</th><th>Status</th><th>Findings</th><th>Clarifications complete</th><th></th></tr>'+d.audits.map(function(a){
+  return h+'<table><tr><th>Resident</th><th>Status</th><th>Findings</th><th>Record queries complete</th><th></th></tr>'+d.audits.map(function(a){
     var qa=a.questions?pct(a.answered,a.questions):null;
-    return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td class="nw">'+avatar(a.resident_id,a.name,28)+' '+esc(a.name)+'<div class="sub">requested '+esc(a.requested_on)+'</div></td><td>'+esc(a.status)+'<div class="sub">'+esc(a.stage||'')+'</div></td><td>'+
+    return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td class="nw">'+avatar(a.resident_id,a.name,28)+' '+esc(a.name)+'<div class="sub">requested '+esc(a.requested_on)+'</div></td><td>'+auditStatus(a.status)+'<div class="sub">'+esc(a.stage||'')+'</div></td><td>'+
       (a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important')+' ':'')+(a.minor?badge('grey',a.minor+' minor'):'')+(!a.urgent&&!a.important&&!a.minor?'<span class="sub">–</span>':'')+'</td><td style="min-width:120px">'+
       (a.questions?'<div class="bar"><i style="width:'+qa+'%"></i></div><div class="sub">'+a.answered+' of '+a.questions+'</div>':'<span class="sub">–</span>')+'</td><td>'+(a.docx_link?'<a href="'+esc(a.docx_link)+'" target="_blank" onclick="event.stopPropagation()">Word ↗</a>':'')+'</td></tr>'; }).join('')+'</table>';
 }
@@ -786,7 +802,7 @@ function drawResident(id, tab, d){
       '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
-    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Clarifications'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
+    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
     h+='<div class="tabs">'+tabs.map(function(t){ return '<a class="'+(t[0]===tab?'on':'')+'" onclick="nav(\'#/resident/'+id+'/'+t[0]+'\')">'+t[1]+'</a>'; }).join('')+'</div>';
     if (tab==='today'){
       var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
@@ -822,10 +838,10 @@ function questionsHtml(qs, id, homeId){
   var card=function(q){ return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+esc(q.area||'')+(q.asked?' · raised '+esc(q.asked):'')+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+
     '<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner||q.needed?'<div class="sub">'+(q.owner?'Responsible: '+esc(q.owner):'')+(q.owner&&q.needed?' · ':'')+(q.needed?'Evidence needed: '+esc(q.needed):'')+'</div>':'')+
     '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Answer">'+esc(q.answer||'')+'</textarea>'+(q.answer?'':'<label class="tick noprint"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Resolved (records corrected)</label>')+(q.answered_by?'<div class="sub">Completed by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
-  if (!qs.length) return '<p class="empty">No clarifications.</p>';
+  if (!qs.length) return '<p class="empty">No record queries.</p>';
   var n=0; card=function(q){ return ckQ(q, ++n); };
-  var h='<div class="sub" style="margin-bottom:10px">Where the records disagree. Answer what is true now, and correct PCS to match.</div>';
-  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save</button><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All clarifications complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
+  var h='<div class="sub" style="margin-bottom:10px">Two or more records disagree. Record what is correct now and update PCS to match.</div>';
+  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save</button><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All record queries complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
   if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'<div class="actions noprint"><button onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save changes</button></div></details>';
   return h;
 }
@@ -842,7 +858,7 @@ function nextWithQuestions(homeId, cur){
   fetchBranch(homeId, true).then(function(d){
     var q=d.questions||{}, ids=d.residents.filter(function(r){ return q[r.resident_id]; }).map(function(r){ return r.resident_id; });
     var i=ids.indexOf(cur), nx=ids[(i+1)%ids.length];
-    if (!nx || nx===cur) { toast('No other residents have open clarifications'); return; }
+    if (!nx || nx===cur) { toast('No other residents have open record queries'); return; }
     nav('#/resident/'+nx+'/questions');
   }).catch(function(e){ toast(e.message); });
 }
@@ -850,7 +866,7 @@ function bQuestions(d){
   var q=d.questions||{}, rs=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
   var total=rs.reduce(function(s,r){ return s+q[r.resident_id]; },0);
   var h='';
-  if (!rs.length) return h+'<div class="card sub">No clarifications outstanding.</div>';
+  if (!rs.length) return h+'<div class="card sub">No record queries outstanding.</div>';
   h+='<div class="actions" style="margin-bottom:10px"><button class="primary" onclick="nav(\'#/resident/'+rs[0].resident_id+'/questions\')">Start with '+esc(rs[0].name)+'</button><span class="sub">'+total+' open across '+rs.length+' residents</span></div>';
   return h+'<table>'+rs.map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td class="right">'+q[r.resident_id]+' open</td></tr>'; }).join('')+'</table>';
 }
@@ -861,14 +877,14 @@ function stateText(s){ var c=colourOf(s); if(!c) return '<span class="sub">–</
 var THEMES={'CP-CONTRA':'Care plans contradict each other','CP-COPY':'Reviews copied, not evaluated','CP-STALE':'Plan out of date or missing','RA':'Risk assessments','MCA-GAP':'Restriction with no MCA','MCA-QUAL':'Poor-quality MCA','LPA':'LPA not recorded properly','DOLS':'DoLS','MED':'Medicines','ESC':'Not escalated','NUT':'Nutrition and hydration','SKIN':'Skin and repositioning','PHOTO':'Photos and ID','MH':'Moving and handling','BEH':'Behaviour','SAFE':'Safeguarding','INC':'Incidents and accidents','FUND':'Funding and 1:1','REC':'Record keeping','REV':'Reviews'};
 function auditsHub(){
   swrView('aov', 'getAuditsOverview', function(d){
-    var h='<h1>Audits</h1>';
+    var h='<h1>Audits</h1><div class="sub">'+(d.waiting?d.waiting+' audits waiting. About '+d.per_night+' are completed each night, highest-risk residents first'+(d.nights>1?' (around '+d.nights+' nights to clear the list)':'')+'.':'No audits waiting.')+'</div>';
     h+='<div class="cards3">'+d.homes.map(function(x){ var pc=x.residents?Math.round(100*x.audited/x.residents):0;
       return '<div class="card hcard"><div class="hc-top"><b>'+esc(x.name)+'</b>'+(x.open_urgent?badge('urgent',x.open_urgent+' urgent open'):'')+'</div>'+
         '<div class="big">'+x.audited+'<span> of '+x.residents+' residents audited</span></div><div class="bar"><i style="width:'+pc+'%"></i></div>'+
-        '<div class="sub" style="margin:6px 0 12px">'+(x.pending?x.pending+' being prepared · ':'')+'last 90 days</div>'+
+        '<div class="sub" style="margin:6px 0 12px">Last 90 days'+(x.pending?' · '+x.pending+' waiting':'')+'</div>'+
         '<div class="actions" style="margin-top:0"><button class="primary" onclick="auditHome(\''+x.home_id+'\')">Audit this location</button><a class="btn" onclick="nav(\'#/audits/'+x.home_id+'\')">Location report</a></div></div>'; }).join('')+'</div>';
     h+='<h2>Recent audits</h2>'+(d.recent.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Status</th><th>Findings</th><th class="hide-sm">Requested</th></tr>'+d.recent.map(function(a){
-      return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+(/requested|in progress/.test(a.status)?'<span class="sub">In progress</span>':'Ready')+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
+      return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+auditStatus(a.status)+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
     h+='<div id="grp_sum"></div>';
     $('app').innerHTML=h;
     var gs=sget('gas'), drawGs=function(g){ if(!g.rows.length||!$('grp_sum')) return;
@@ -882,17 +898,19 @@ function auditsHub(){
   });
 }
 function auditHome(id){ var name=((HOMES.filter(function(h){ return h.home_id===id; })[0])||{}).name||'this branch';
-  if(!confirm('Audit every resident at '+name+' who has not had an audit in the last 90 days? Each one takes the AI a while; they appear here as they finish.')) return;
-  call('requestHomeAudits', id, false).then(function(r){ toast(r.queued?r.queued+' audits requested':'Everyone here already has a recent audit'); nav('#/audits/'+id); }).catch(function(e){ toast(e.message); });
+  if(!confirm('Add every resident at '+name+' without an audit in the last 90 days to the audit list?')) return;
+  call('requestHomeAudits', id, false).then(function(r){
+    var parts=[]; if(r.queued) parts.push(r.queued+' added to the list'); if(r.waiting) parts.push(r.waiting+' already waiting'); if(r.recent) parts.push(r.recent+' audited in the last 90 days');
+    toast(parts.join(' · ')||'No residents to add'); sclear && sdel('aov'); nav('#/audits/'+id); }).catch(function(e){ toast(e.message); });
 }
 function homeAuditView(id){
   loading();
   call('getHomeAuditReport', id).then(function(d){
-    var h='<div class="rep"><div class="crumbs"><a onclick="nav(\'#/audits\')">Audits</a><span>›</span>'+esc(d.name)+'</div><h1>Location audit report</h1><div class="sub">'+esc(d.name)+' · '+d.audited+' of '+d.residents+' residents audited'+(d.pending?' · '+d.pending+' being prepared':'')+' · '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'</div>';
+    var h='<div class="rep"><div class="crumbs"><a onclick="nav(\'#/audits\')">Audits</a><span>›</span>'+esc(d.name)+'</div><h1>Location audit report</h1><div class="sub">'+esc(d.name)+' · '+d.audited+' of '+d.residents+' residents audited'+(d.pending?' · '+d.pending+' waiting':'')+' · '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'</div>';
     h+='<div class="dl noprint"><button class="primary" onclick="wordFromPage()">Download Word file</button><button onclick="print()">Print</button>'+(d.audited<d.residents?'<button onclick="auditHome(\''+id+'\')">Audit the rest</button>':'')+'</div>';
-    if (!d.audited) { h+='<div class="card" style="margin-top:16px">No finished audits yet for this location. '+(d.pending?'They are being prepared and will appear here one by one.':'Choose Audit the rest to start.')+'</div></div>'; $('app').innerHTML=h; if(d.pending){ clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audits/'+id) homeAuditView(id); }, window.__DEMO_TOKEN?3000:60000);} return; }
+    if (!d.audited) { h+='<div class="card" style="margin-top:16px">No finished audits yet for this location. '+(d.pending?d.pending+' are on the audit list and appear here as each one is completed.':'Choose Audit the rest to add them to the list.')+'</div></div>'; $('app').innerHTML=h; if(d.pending){ clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audits/'+id) homeAuditView(id); }, window.__DEMO_TOKEN?3000:60000);} return; }
     var tu=d.urgent.length, top=d.themes.slice(0,3).map(function(t){ return (THEMES[t.theme]||t.theme).toLowerCase(); });
-    h+='<h2>Summary</h2><div class="card">Across '+d.audited+' audited residents there are <b>'+tu+' urgent actions</b> and '+d.open_questions+' open clarifications. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
+    h+='<h2>Summary</h2><div class="card">Across '+d.audited+' audited residents there are <b>'+tu+' urgent actions</b> and '+d.open_questions+' open record queries. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
     if (d.themes.length) h+='<h2>Recurring themes</h2><div class="sub" style="margin-bottom:8px">Protocol theme codes by number of residents affected.</div><table><tr><th>Theme</th><th>Residents</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th></tr>'+d.themes.map(function(t){
       return '<tr><td><b style="font-weight:500">'+esc(THEMES[t.theme]||t.theme)+'</b>'+(t.systemic?' '+badge('action','Systemic'):'')+'<div class="theme">'+esc(t.theme)+'</div></td><td><b style="font-weight:500">'+t.residents+'</b> of '+d.audited+'</td><td>'+(t.urgent||'–')+'</td><td>'+(t.important||'–')+'</td><td class="hide-sm">'+(t.minor||'–')+'</td></tr>'; }).join('')+'</table>';
     if (d.summary && (d.summary.root_causes.length||d.summary.actions.length)){
@@ -900,7 +918,7 @@ function homeAuditView(id){
       if (d.summary.actions.length) h+='<h2>Home-wide actions</h2><table><tr><th>Action</th><th>Owner</th><th>By</th></tr>'+d.summary.actions.map(function(x){ return '<tr><td>'+esc(x.action)+'</td><td>'+esc(x.owner||'')+'</td><td class="nw">'+esc(x.by||'')+'</td></tr>'; }).join('')+'</table>'; }
     if (tu) h+='<h2>Urgent actions across the home ('+tu+')</h2><table><tr><th>Resident</th><th>Finding</th><th>Action</th><th class="hide-sm">Owner</th><th class="hide-sm">Status</th></tr>'+d.urgent.map(function(u){
       return '<tr class="click" onclick="nav(\'#/audit/'+u.audit_id+'\')"><td class="nw">Room '+esc(u.room)+'<div class="sub">'+esc(u.name)+'</div></td><td>'+esc(u.text)+'</td><td>'+esc(u.action||'')+'</td><td class="hide-sm">'+esc(u.owner||'')+'</td><td class="hide-sm">'+esc(u.status)+'</td></tr>'; }).join('')+'</table>';
-    h+='<h2>Residents</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Clarifications open</th></tr>'+d.people.map(function(p){
+    h+='<h2>Residents</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Record queries open</th></tr>'+d.people.map(function(p){
       return '<tr class="'+(p.audit_id?'click':'')+'"'+(p.audit_id?' onclick="nav(\'#/audit/'+p.audit_id+'\')"':'')+'><td><b style="font-weight:500">'+esc(p.name)+'</b><div class="sub">Room '+esc(p.room)+'</div></td><td>'+(p.date||'<span class="sub">Not audited</span>')+'</td><td>'+(p.audit_id?p.urgent:'')+'</td><td>'+(p.audit_id?p.important:'')+'</td><td class="hide-sm">'+(p.audit_id?p.minor:'')+'</td><td class="hide-sm">'+(p.audit_id?p.questions:'')+'</td></tr>'; }).join('')+'</table></div>';
     $('app').innerHTML=h;
   }).catch(fail);
@@ -912,7 +930,7 @@ function hubCards(title, sub, sec, extra){
     return '<div class="card hcard click" onclick="nav(\'#/branch/'+x.home_id+'/'+sec+'\')"><div class="hc-top"><b>'+esc(x.name)+'</b><span class="sub">Open ›</span></div>'+(extra?extra(k):'')+'</div>'; }).join('')+'</div>';
   $('app').innerHTML=h;
 }
-function formsHub(){ hubCards('Daily forms','The daily tracker forms, filled in from PCS each morning. Choose a branch.','forms', function(k){ return '<div class="sub">'+(k.missed_mustdo!=null&&k.missed_mustdo!==''?k.missed_mustdo+' missed must-dos yesterday':'')+'</div>'; }); }
+function formsHub(){ hubCards('Daily checks','The daily care checks (LIVE DATA – PCS every day; LIVE DATA – PLAN on Monday, Wednesday and Friday), filled in from PCS after each sync. Choose a branch.','forms', function(k){ return '<div class="sub">'+(k.missed_mustdo!=null&&k.missed_mustdo!==''?k.missed_mustdo+' missed must-dos yesterday':'')+'</div>'; }); }
 function residentsHub(){ hubCards('Residents','Everyone in residence, with today\'s PCS summary. Choose a branch, or use Find a resident.','residents', function(k){ return '<div class="sub">'+(k.residents||0)+' residents'+(k.fluid_total?' · '+Math.round(100*k.fluid_met/k.fluid_total)+'% met fluid target':'')+'</div>'; });
   $('app').insertAdjacentHTML('beforeend','<h2>Across all branches</h2><div class="chips"><a onclick="nav(\'#/list/fluids\')">Below fluid target</a><a onclick="nav(\'#/list/must\')">Nutrition risk</a><a onclick="nav(\'#/list/reviews\')">Reviews overdue</a></div>'); }
 function wordFromPage(){
@@ -954,7 +972,7 @@ function auditFullHtml(a, id){
     var find=function(list){ return '<table><tr><th>Finding and evidence</th><th>Action required</th><th class="hide-sm">Owner</th><th class="hide-sm">By</th><th class="noprint"></th></tr>'+list.map(function(i){
       return '<tr><td><b style="font-weight:500">'+esc(i.text)+'</b>'+(i.evidence?'<div class="sub">'+esc(i.evidence)+'</div>':'')+(i.theme?'<div class="theme">'+esc(i.theme)+'</div>':'')+'</td><td>'+esc(i.action||'')+'</td><td class="hide-sm">'+esc(i.owner||'')+'</td><td class="hide-sm nw">'+esc(i.due||'')+'</td><td class="noprint">'+st(i)+'</td></tr>'; }).join('')+'</table>'; };
     var urgent=T('urgent'), important=T('important'), minor=T('minor'), qs=T('question'), facts=T('fact'), dec=T('decision'), mca=T('mca'), legal=T('legal'), scope=T('scope'), pos=T('positive'), email=T('email'), check=T('check'), plan=T('plan'), files=T('file'), corr=T('corrected'), outs=T('outstanding'), unans=T('unanswered');
-    var secs=[['sum','Summary'],['since','Since Stage 1'],['plan','Action plan'],['urg','Urgent actions'],['q','Clarifications'],['gen','General audit'],['mca','MCA and DoLS'],['pos','Current position'],['mail','Cover email']].filter(function(s){
+    var secs=[['sum','Summary'],['since','Since Stage 1'],['plan','Action plan'],['urg','Urgent actions'],['q','Record queries'],['gen','General audit'],['mca','MCA and DoLS'],['pos','Current position'],['mail','Cover email']].filter(function(s){
       return {sum:1,since:corr.length+outs.length+unans.length,plan:plan.length,urg:urgent.length,q:qs.length,gen:important.length+minor.length,mca:dec.length+mca.length+legal.length,pos:facts.length,mail:email.length}[s[0]]; });
     var h='<div class="rep"><div class="crumbs"><a onclick="history.back()">‹ Back</a></div><h1>Care record audit</h1><div class="sub">'+esc(a.name)+(a.room?' · Room '+esc(a.room):'')+' · '+esc(a.home||'')+' · '+esc(a.stage||'')+' · requested '+esc(a.requested_on)+'</div>';
     var ready = a.status!=='requested' && a.status!=='in progress';
@@ -974,7 +992,7 @@ function auditFullHtml(a, id){
     if (scope.length) h+='<div class="scope">'+scope.map(function(i){ return '<div><b>'+esc(i.text)+'</b>'+esc(i.area)+'</div>'; }).join('')+'</div>';
     if (a.summary) h+='<div class="card" style="margin-top:10px">'+esc(a.summary)+'</div>';
     if (pos.length) h+='<h3>Good practice</h3><div class="card"><ul style="margin:0;padding-left:18px">'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul></div>';
-    h+='<div class="sub" style="margin-top:10px">'+urgent.length+' urgent · '+important.length+' important · '+minor.length+' minor · '+qs.length+' clarifications · '+mca.length+' MCA findings</div>';
+    h+='<div class="sub" style="margin-top:10px">'+urgent.length+' urgent · '+important.length+' important · '+minor.length+' minor · '+qs.length+' record queries · '+mca.length+' MCA findings</div>';
     if (corr.length||outs.length||unans.length){ h+='<h2 id="au_since">Since Stage 1</h2>';
       if (corr.length) h+='<h3>Corrected ('+corr.length+')</h3><table><tr><th>Stage 1 finding</th><th>How</th></tr>'+corr.map(function(i){ return '<tr><td>'+esc(i.text)+'</td><td>'+esc(i.evidence||'')+'</td></tr>'; }).join('')+'</table>';
       if (outs.length) h+='<h3>Outstanding ('+outs.length+')</h3>'+find(outs);
@@ -987,7 +1005,7 @@ function auditFullHtml(a, id){
         return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+(ix+1)+'. '+esc(q.area)+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+'<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner?'<div class="sub">Responsible: '+esc(q.owner)+(q.action?' · Evidence needed: '+esc(q.action):'')+'</div>':'')+
           '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Response">'+esc(q.answer||'')+'</textarea>'+(q.answered_by?'<div class="sub">Answered by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
       var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); });
-      h+='<h2 id="au_q">Clarifications ('+doneQ.length+' of '+qs.length+' complete)</h2>';
+      h+='<h2 id="au_q">Record queries ('+doneQ.length+' of '+qs.length+' complete)</h2>';
       h+='<div class="actions noprint" style="margin-bottom:10px"><a class="btn primary" onclick="nav(\'#/resident/'+a.resident_id+'/questions\')">Respond on the resident page</a></div>';
       if (openQ.length) h+=openQ.map(qcard).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitAnswers(\''+a.audit_id+'\')">Submit answers</button>'+(!/Stage 2/.test(a.stage||'')&&!a.next?'<button onclick="askStage2(\''+a.audit_id+'\')">Request follow-up review</button>':'')+'</div>';
       else h+='<div class="card" style="margin-bottom:8px">All queries answered.</div>';
@@ -1044,7 +1062,7 @@ function auditChecklist(a){
   if (stage2 && outs.length) h+=step('Still to put right', 'From the first audit.')+list(outs);
   if (stage2 && plan.length) h+=step('Action plan', 'In this order.')+list(plan);
   if (qs.length){
-    h+=step('Check with staff', openQ.length?'Where the records disagree. Answer what is true now, and correct PCS to match.':'All answered.');
+    h+=step('Record queries', openQ.length?'Two or more records disagree. Record what is correct now and update PCS to match.':'All answered.');
     var k=0; h+=qs.map(function(q){ return ckQ(q, ++k); }).join('');
     h+='<div class="actions noprint qbar"><button class="primary" onclick="saveClar(\''+a.audit_id+'\',\''+a.resident_id+'\')">Save answers</button><span class="sub">'+(openQ.length?openQ.length+' to answer':'You can still edit answers.')+'</span></div>';
   }
@@ -1121,11 +1139,11 @@ function managers(d){
     '<select id="p_role" onchange="$(\'p_home\').style.display=this.value===\'admin\'?\'none\':\'\'"><option value="manager">Branch manager</option><option value="admin">Admin (all branches)</option></select>'+
     '<select id="p_home">'+d.homes.filter(function(x){return x.home_id;}).map(function(x){return '<option value="'+x.home_id+'">'+esc(x.name)+'</option>';}).join('')+'</select>'+
     '<button class="primary" onclick="saveManager()">Save</button></div>'+
-    '<p class="sub" style="margin:10px 0 0">They sign in with the starting password you give them, and can reset it any time with "Forgot your password?".</p></div>';
+    '<p class="sub" style="margin:10px 0 0">New accounts sign in with the starting password set here. Passwords can be reset at any time with "Forgot your password?".</p></div>';
   h+='<h2>Accounts</h2><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Sees</th><th>Password</th><th></th></tr>'+d.people.map(function(p){
     return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.email)+'</td><td>'+(p.role==='admin'?'Admin':'Branch manager')+'</td><td>'+esc(p.homes)+'</td><td class="sub">'+(p.has_password?'Set':'Not set yet')+'</td><td>'+
       (p.active?'<a onclick="toggleManager(\''+esc(p.email)+'\',false)">Turn off</a>':'<span class="sub">Off</span> · <a onclick="toggleManager(\''+esc(p.email)+'\',true)">Turn on</a>')+'</td></tr>'; }).join('')+'</table>';
-  h+='<h2>Manager sign-in</h2><div class="card"><div class="actions" style="margin:0"><span>'+(d.managers_live?'Branch managers can sign in now and get their own morning email.':'Branch managers can\'t sign in yet (admins only while we test).')+'</span>'+
+  h+='<h2>Manager sign-in</h2><div class="card"><div class="actions" style="margin:0"><span>'+(d.managers_live?'Branch managers can sign in now and get their own morning email.':'Branch manager sign-in is off. Only admins can sign in.')+'</span>'+
     '<button onclick="setLive('+(!d.managers_live)+')">'+(d.managers_live?'Turn manager sign-in off':'Turn manager sign-in on')+'</button></div></div>';
   window.__people=d; $('app').innerHTML=h;
 }
@@ -1160,6 +1178,7 @@ document.addEventListener('click', function(e){ if(!e.target.closest('.search'))
 
 // ---------------- boot ----------------
 TOKEN = load('nb_token');
+if (ssGet('nb_preview')) TOKEN = ssGet('nb_preview');
 if (RESET) showReset(); else if (TOKEN) start(); else showSignIn();
 </script>
 </body>
