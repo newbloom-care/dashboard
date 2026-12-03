@@ -1036,10 +1036,34 @@ function startPreview(token, homeId) {
 }
 function isPreview_(token) { var s = sessionOf_(token); return !!(s && s.preview_home); }
 
+// ---------- Settings (admins) ----------
+var SETTINGS_ = {
+  audits_per_night: { def: '12', check: function (v) { v = Math.round(Number(v)); if (!(v >= 1 && v <= 60)) throw new Error('Audits per night must be 1 to 60'); return String(v); } },
+  show_trends: { def: 'FALSE', check: function (v) { return v === true || String(v).toUpperCase() === 'TRUE' ? 'TRUE' : 'FALSE'; } },
+  email_recipients_phase1: { def: '', check: function (v) { var l = String(v || '').split(/[,;\s]+/).filter(Boolean);
+    l.forEach(function (e) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Not an email address: ' + e); }); return l.join(', '); } },
+  manager_emails: { def: 'FALSE', check: function (v) { return v === true || String(v).toUpperCase() === 'TRUE' ? 'TRUE' : 'FALSE'; } }
+};
+function getSettings(token) {
+  var u = currentUser_(token); if (!isAdmin_(u) || u.preview) throw new Error('Admins only');
+  var out = {}; Object.keys(SETTINGS_).forEach(function (k) { out[k] = String(config_(k, SETTINGS_[k].def)); });
+  out.recipients_now = adminRecipients_().join(', ');
+  return out;
+}
+function saveSettings(token, s) {
+  var u = currentUser_(token); if (!isAdmin_(u) || u.preview) throw new Error('Admins only');
+  var rows = Object.keys(s || {}).filter(function (k) { return SETTINGS_[k]; }).map(function (k) { return { key: k, value: SETTINGS_[k].check(s[k]) }; });
+  if (rows.length) upsert_('Config', ['key'], rows);
+  forget_('Config'); bumpVer_();
+  logAccess_(u.email, 'settings', '', '', rows.map(function (r) { return r.key + '=' + r.value; }).join('; '));
+  return getSettings(token);
+}
+
 function whoAmI(token) {
   var u = currentUser_(token);
   if (!u) return { ok: false };
-  return plain_({ ok: true, preview: !!u.preview, user: { name: u.name, email: u.email, role: isAdmin_(u) ? 'admin' : 'manager' },
+  return plain_({ ok: true, preview: !!u.preview, show_trends: String(config_('show_trends', 'FALSE')).toUpperCase() === 'TRUE',
+    user: { name: u.name, email: u.email, role: isAdmin_(u) ? 'admin' : 'manager' },
     homes: allowedHomes_(u).map(function (h) { return { home_id: h.home_id, name: h.name }; }) });
 }
 
@@ -1121,7 +1145,7 @@ function doGet(e) {
 var RPC_ = ['signInInfo', 'signIn', 'signOut', 'whoAmI', 'changePassword', 'requestPasswordReset', 'resetPassword',
   'getGroup', 'getBranch', 'getAvatars', 'getResident', 'setFindingStatus', 'requestAudit', 'getAudit', 'saveAuditAnswer',
   'uploadAvatar', 'searchResidents', 'listPeople', 'savePerson', 'setManagersLive', 'getAuditsOverview', 'requestHomeAudits', 'getHomeAuditReport',
-  'saveAuditAnswers', 'requestStage2', 'getCarePlan', 'saveResidentAnswers', 'getGroupAuditSummary', 'startPreview'];
+  'saveAuditAnswers', 'requestStage2', 'getCarePlan', 'saveResidentAnswers', 'getGroupAuditSummary', 'startPreview', 'getSettings', 'saveSettings'];
 // What a manager-view preview may call (everything else is a change, and previews are read-only).
 var PREVIEW_OK_ = ['whoAmI', 'signOut', 'getGroup', 'getBranch', 'getAvatars', 'getResident', 'getAudit', 'searchResidents',
   'getAuditsOverview', 'getHomeAuditReport', 'getCarePlan', 'getGroupAuditSummary'];
@@ -1909,15 +1933,16 @@ function adminRecipients_() {
     .map(function (u) { return u.email; });
 }
 
+// Branch managers get their own morning email only when this Settings switch is on (separate from manager sign-in).
+function managerEmailsOn_() { return String(config_('manager_emails', 'FALSE')).toUpperCase() === 'TRUE'; }
+
 function sendMorningEmails() {
   var homes = readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; });
-  var phase2 = String(config_('managers_live', 'FALSE')).toUpperCase() === 'TRUE';
-  if (!phase2) {   // phase 1: one short email for every branch, to the admins only
-    var d = morningDigest_(homes);
-    if (d.to.length) { MailApp.sendEmail({ to: d.to.join(','), subject: d.subject, body: d.body, htmlBody: d.html, name: 'Newbloom' }); logAccess_('system', 'morning email', '', '', d.to.join(',')); }
-    return;
-  }
-  homes.forEach(function (h) {
+  // the group rundown always goes to the admin recipients (Settings → Morning summary)
+  var d = morningDigest_(homes);
+  if (d.to.length) { MailApp.sendEmail({ to: d.to.join(','), subject: d.subject, body: d.body, htmlBody: d.html, name: 'Newbloom' }); logAccess_('system', 'morning email', '', '', d.to.join(',')); }
+  if (!managerEmailsOn_()) return;
+  homes.filter(function (h) { return h.manager_email; }).forEach(function (h) {
     var m = morningEmail_(h);
     if (!m.to.length) return;
     MailApp.sendEmail({ to: m.to.join(','), subject: m.subject, body: m.body, htmlBody: m.html, name: 'Newbloom' });
@@ -1939,25 +1964,35 @@ function emPill_(n, label, colour) {
   return '<span style="font-size:13px;margin-right:12px;color:' + (n && colour ? colour : EM_.mute) + '">' + (n && colour ? '<b>' + n + '</b>' : n) + ' ' + label + '</span>';
 }
 // One branch as a compact block: name, counts, then at most three urgent lines.
-function emHome_(h, f, clar, run) {
+function emHome_(h, f, clar, run, extra) {
+  extra = extra || { fresh: 0, audits: { done: 0, waiting: 0 } };
   var u = f.filter(function (x) { return x.level === 'urgent'; }), a = f.filter(function (x) { return x.level === 'action'; });
   var warn = run.status === 'never' ? 'Not read yet' : runWarning_(run)[0] || '';
   var html = '<div style="border-top:1px solid ' + EM_.line + ';padding:12px 0">' +
     '<div style="font-size:15px;font-weight:bold;margin-bottom:4px">' + emEsc_(h.name) + '</div>' +
-    '<div>' + emPill_(u.length, 'urgent', EM_.urgent) + emPill_(a.length, 'action', EM_.action) + emPill_(clar, 'clarifications', '') + '</div>' +
+    '<div>' + emPill_(u.length, 'urgent', EM_.urgent) + emPill_(a.length, 'action', EM_.action) + emPill_(clar, 'record queries open', '') + '</div>' +
+    '<div style="font-size:12px;color:' + EM_.mute + ';margin-top:2px">' + extra.fresh + ' new alerts in the last 24 hours · audits: ' + extra.audits.done + ' completed, ' + extra.audits.waiting + ' waiting</div>' +
     (warn ? '<div style="font-size:12px;color:' + EM_.action + ';margin-top:4px">' + emEsc_(warn.replace(/^⚠\s*/, '')) + '</div>' : '') +
     (u.length ? '<ul style="margin:6px 0 0;padding-left:18px;font-size:13px">' + u.slice(0, 3).map(function (x) {
       return '<li style="margin:2px 0">' + emEsc_(x.room ? 'Room ' + x.room + ' ' + x.initials : 'Whole home') + ' – ' + emEsc_(x.title) + '</li>'; }).join('') +
       (u.length > 3 ? '<li style="margin:2px 0;color:' + EM_.mute + '">and ' + (u.length - 3) + ' more</li>' : '') + '</ul>' : '') + '</div>';
-  var text = h.name + ': ' + u.length + ' urgent, ' + a.length + ' action, ' + clar + ' clarifications' + (warn ? ' (' + warn.replace(/^⚠\s*/, '') + ')' : '') +
+  var text = h.name + ': ' + u.length + ' urgent, ' + a.length + ' action, ' + clar + ' record queries open, ' + extra.fresh + ' new alerts, audits ' + extra.audits.done + ' done / ' + extra.audits.waiting + ' waiting' + (warn ? ' (' + warn.replace(/^⚠\s*/, '') + ')' : '') +
     u.slice(0, 3).map(function (x) { return '\n  - ' + (x.room ? 'Room ' + x.room + ' ' + x.initials : 'Whole home') + ': ' + x.title; }).join('');
   return { html: html, text: text, urgent: u.length };
 }
 function morningDigest_(homes) {
-  var blocks = homes.map(function (h) { return emHome_(h, openFindings_(h.home_id), Object.keys(homeQuestionCounts_(h.home_id)).length, lastRun_(h.home_id)); });
+  // last 24 hours, per branch: new alerts, audits finished, audits waiting, open record queries
+  var since = Date.now() - 24 * 3600000, aud = {}, newF = {};
+  readTab_('Audits').forEach(function (a) { var x = aud[a.home_id] = aud[a.home_id] || { done: 0, waiting: 0 };
+    if (a.status === 'requested') x.waiting++; else if (a.completed && new Date(a.completed).getTime() >= since) x.done++; });
+  readTab_('Findings').forEach(function (f) { if (new Date(f.first_seen).getTime() >= since) newF[f.home_id] = (newF[f.home_id] || 0) + 1; });
+  var blocks = homes.map(function (h) { var qc = homeQuestionCounts_(h.home_id), q = 0; Object.keys(qc).forEach(function (k) { q += qc[k]; });
+    return emHome_(h, openFindings_(h.home_id), q, lastRun_(h.home_id), { fresh: newF[h.home_id] || 0, audits: aud[h.home_id] || { done: 0, waiting: 0 } }); });
   var tu = blocks.reduce(function (s, b) { return s + b.urgent; }, 0);
   var day = fmtDate_(new Date(), 'EEE d MMM');
-  var sub = homes.length + ' branches · ' + tu + ' urgent today';
+  var synced = homes.filter(function (h) { return lastRun_(h.home_id).fresh; }).length;
+  var ad = 0, aw = 0; homes.forEach(function (h) { var x = aud[h.home_id]; if (x) { ad += x.done; aw += x.waiting; } });
+  var sub = homes.length + ' branches · ' + synced + ' synced overnight · ' + tu + ' urgent · ' + ad + ' audits completed overnight, ' + aw + ' waiting';
   return { to: adminRecipients_(), subject: 'Newbloom ' + day + ': ' + tu + ' urgent across ' + homes.length + ' branches',
     html: emShell_('Morning check – ' + day, sub, blocks.map(function (b) { return b.html; }).join('')),
     body: 'Morning check – ' + day + '\n' + sub + '\n\n' + blocks.map(function (b) { return b.text; }).join('\n\n') + '\n\n' + webAppUrl_() + '\n\n' + ADVISORY };
@@ -1965,8 +2000,7 @@ function morningDigest_(homes) {
 
 // Builds one home's morning email without sending it (phase 2, and the self-test).
 function morningEmail_(h) {
-  var phase2 = String(config_('managers_live', 'FALSE')).toUpperCase() === 'TRUE';
-  var to = phase2 && h.manager_email ? [h.manager_email] : adminRecipients_();
+  var to = managerEmailsOn_() && h.manager_email ? [h.manager_email] : adminRecipients_();
   var f = openFindings_(h.home_id), clar = Object.keys(homeQuestionCounts_(h.home_id)).length;
   var b = emHome_(h, f, clar, lastRun_(h.home_id));
   var day = fmtDate_(new Date(), 'EEE d MMM');
@@ -2057,7 +2091,7 @@ function installRunCheckTrigger() {
 
 // Optional follow-up: an urgent alert open for more than a day with nobody marking it.
 function chaseOverdueUrgent() {
-  var phase2 = String(config_('managers_live', 'FALSE')).toUpperCase() === 'TRUE';
+  var phase2 = managerEmailsOn_();
   var phase1 = adminRecipients_();
   readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; }).forEach(function (h) {
     var late = openFindings_(h.home_id).filter(function (x) { return x.level === 'urgent' && x.days_open >= 1; });
@@ -2572,7 +2606,8 @@ function exportDocx_(docId, title, folder) {
   var url = 'https://docs.google.com/document/d/' + docId + '/export?format=docx';
   var blob = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob()
     .setName(title + '.docx');
-  return folder.createFile(blob).getUrl();
+  // a direct download link, so the Word file opens in Word (Drive's own link opens it in Google Docs)
+  return 'https://drive.google.com/uc?export=download&id=' + folder.createFile(blob).getId();
 }
 
 // ---------- Daily checks built from the PCS data itself (no AI needed) ----------
@@ -3356,7 +3391,7 @@ function weeklyReport() {
   </nav>
   <div class="tright noprint">
     <div class="search"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
-    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a id="pvLink" onclick="pickPreview()">View as a branch manager</a></div></details>
+    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a id="pvLink" onclick="pickPreview()">View as a branch manager</a><a id="setLink" onclick="nav('#/settings')">Settings</a></div></details>
   </div>
 </header>
 <main><div class="pagewrap"><div id="app"><div class="loading">Loading…</div></div></div></main>
@@ -3376,6 +3411,29 @@ function $(id){ return document.getElementById(id); }
 function sget(k){ try { var v=sessionStorage.getItem('nb:'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
 function sput(k,v){ try { sessionStorage.setItem('nb:'+k, JSON.stringify(v)); } catch(e){ try{ sessionStorage.clear(); }catch(e2){} } }
 function dropResCache(){ try { RES_P={}; Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:res:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
+// Word files are stored in Drive; this link downloads the .docx instead of opening it in Google Docs.
+function wordUrl(u){ u=String(u||''); var m=u.match(/\/d\/([A-Za-z0-9_-]{20,})/)||u.match(/[?&]id=([A-Za-z0-9_-]{20,})/); return m?'https://drive.google.com/uc?export=download&id='+m[1]:u; }
+var SHOW_TRENDS=false;
+// ---------- Settings (admins) ----------
+function settingsView(){
+  navBar('settings'); loading();
+  call('getSettings').then(function(c){
+    var on=function(v){ return String(v).toUpperCase()==='TRUE'?' checked':''; };
+    $('app').innerHTML='<h1>Settings</h1><div class="sub">Changes apply from the next overnight run.</div>'+
+      '<div class="card" style="max-width:640px;margin-top:18px">'+
+      '<label style="display:block;font-weight:500;margin-bottom:6px">Audits per night</label><input id="s_apn" type="number" min="1" max="60" value="'+esc(c.audits_per_night)+'" style="width:110px">'+
+      '<p class="sub" style="margin:6px 0 16px">How many care record audits the overnight run completes each night, highest-risk residents first. Each audit takes AI time; raise this when the AI plan allows more.</p>'+
+      '<label style="display:block;font-weight:500;margin-bottom:6px">Morning summary goes to</label><input id="s_to" value="'+esc(c.email_recipients_phase1)+'" placeholder="'+esc(c.recipients_now)+'" style="width:100%">'+
+      '<p class="sub" style="margin:6px 0 16px">Email addresses, separated by commas. Leave blank to send it to all admins. Sent every morning at 08:40 UK with every branch: sync, urgent alerts, new alerts, record queries and audits.</p>'+
+      '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:14px"><input id="s_mgr" type="checkbox"'+on(c.manager_emails)+' style="margin-top:3px"><span>Send each branch manager a morning email for their own branch<div class="sub">Uses the manager email on each branch. Off by default.</div></span></label>'+
+      '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:18px"><input id="s_tr" type="checkbox"'+on(c.show_trends)+' style="margin-top:3px"><span>Show the Trends tab on resident pages<div class="sub">Still being developed. Hidden for everyone while this is off.</div></span></label>'+
+      '<button class="primary" onclick="saveSettingsUI()">Save settings</button></div>';
+  }).catch(fail);
+}
+function saveSettingsUI(){
+  call('saveSettings', { audits_per_night: $('s_apn').value, email_recipients_phase1: $('s_to').value, manager_emails: $('s_mgr').checked, show_trends: $('s_tr').checked })
+    .then(function(c){ SHOW_TRENDS=String(c.show_trends).toUpperCase()==='TRUE'; sdel('aov'); toast('Settings saved'); settingsView(); }).catch(function(e){ toast(e.message); });
+}
 function sdel(k){ try { sessionStorage.removeItem('nb:'+k); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }
 function ssSet(k,v){ try { if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v); } catch(e){} }
@@ -3472,7 +3530,7 @@ function start(){
   if (!location.hash || location.hash==='#/' ) GROUP_P=call('getGroup').then(function(d){ sput('group',d); return d; }).catch(function(){ return null; });
   rawCall('whoAmI',[TOKEN]).then(function(r){
     if(!r.ok) return signedOut();
-    ME=r.user; HOMES=r.homes;
+    ME=r.user; HOMES=r.homes; SHOW_TRENDS=!!r.show_trends;
     $('top').style.display='flex'; document.body.classList.remove('out'); $('who').textContent=ME.name;
     var pb=$('pvbar'); if(pb) pb.remove();
     if (r.preview) document.body.insertAdjacentHTML('afterbegin','<div id="pvbar" class="noprint" style="position:sticky;top:0;z-index:60;background:#26272a;color:#f3f3f1;font-size:13px;padding:8px 16px;display:flex;gap:14px;justify-content:center;align-items:center">Previewing the branch manager view for '+esc((HOMES[0]||{}).name||'')+'. Changes are turned off. <a style="color:#fff;text-decoration:underline;cursor:pointer" onclick="exitPreview()">Exit preview</a></div>');
@@ -3500,6 +3558,7 @@ function navBar(active){
   var on={group:'i_home'}[active]||{clarifications:'i_clar',audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
   if ($('i_people')) $('i_people').style.display = ME.role==='admin' ? '' : 'none';
   if ($('pvLink')) $('pvLink').style.display = ME.role==='admin' ? '' : 'none';
+  if ($('setLink')) $('setLink').style.display = ME.role==='admin' ? '' : 'none';
   if ($('mgrLink')) $('mgrLink').style.display = ME.role==='admin' ? '' : 'none';
 }
 function closeMenus(){}
@@ -3519,6 +3578,7 @@ function route(){
   if (v==='residents') return residentsHub();
   if (v==='list') return listView(ROUTE[1]);
   if (v==='managers') return managersView();
+  if (v==='settings') return settingsView();
   if (v==='password') return passwordView();
   nav('#/');
 }
@@ -3798,7 +3858,7 @@ function bForms(d){
   if(!d.trackers.length) return '<p class="empty">No daily checks yet. They are filled in from PCS after the next sync.</p>';
   return d.trackers.map(function(t){ var data={}; try{ data=JSON.parse(t.json); }catch(e){}
     var rows=data.rows||[], cols=data.columns||(rows[0]?Object.keys(rows[0]):[]);
-    var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(t.docx_link)+'" target="_blank" style="text-transform:none;letter-spacing:0">Word file ↗</a>':'')+'</h2>';
+    var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(wordUrl(t.docx_link))+'" style="text-transform:none;letter-spacing:0">Download Word file</a>':'')+'</h2>';
     var byRoom={}; d.residents.forEach(function(x){ byRoom[String(x.room)]=x.resident_id; });
     h+='<table><tr>'+cols.map(function(c){return '<th>'+esc(c)+'</th>';}).join('')+'</tr>'+rows.map(function(r){ var rid=byRoom[String(r['Room number']||r.Room||'')]; return '<tr'+(rid?' class="click" onclick="nav(\'#/resident/'+rid+'\')"':'')+'>'+cols.map(function(c){ var v=r[c]; var bad=(/^(✗|No\b)/.test(String(v))||/missed|overdue/i.test(String(v)));
       return '<td'+(bad?' style="color:#9a4a1f;font-weight:700"':'')+'>'+esc(v)+'</td>'; }).join('')+'</tr>'; }).join('')+'</table>';
@@ -3814,7 +3874,7 @@ function bAudits(d){
     var qa=a.questions?pct(a.answered,a.questions):null;
     return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td class="nw">'+avatar(a.resident_id,a.name,28)+' '+esc(a.name)+'<div class="sub">requested '+esc(a.requested_on)+'</div></td><td>'+auditStatus(a.status)+'<div class="sub">'+esc(a.stage||'')+'</div></td><td>'+
       (a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important')+' ':'')+(a.minor?badge('grey',a.minor+' minor'):'')+(!a.urgent&&!a.important&&!a.minor?'<span class="sub">–</span>':'')+'</td><td style="min-width:120px">'+
-      (a.questions?'<div class="bar"><i style="width:'+qa+'%"></i></div><div class="sub">'+a.answered+' of '+a.questions+'</div>':'<span class="sub">–</span>')+'</td><td>'+(a.docx_link?'<a href="'+esc(a.docx_link)+'" target="_blank" onclick="event.stopPropagation()">Word ↗</a>':'')+'</td></tr>'; }).join('')+'</table>';
+      (a.questions?'<div class="bar"><i style="width:'+qa+'%"></i></div><div class="sub">'+a.answered+' of '+a.questions+'</div>':'<span class="sub">–</span>')+'</td><td>'+(a.docx_link?'<a href="'+esc(wordUrl(a.docx_link))+'" onclick="event.stopPropagation()">Word</a>':'')+'</td></tr>'; }).join('')+'</table>';
 }
 function bHandover(d){
   var alertsBy={}; d.findings.forEach(function(x){ if(x.resident_id) (alertsBy[x.resident_id]=alertsBy[x.resident_id]||[]).push(x); });
@@ -3892,7 +3952,7 @@ function drawResident(id, tab, d){
       '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
-    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
+    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['profile','Clinical profile'],['records','Registers & audits']]);
     h+='<div class="tabs">'+tabs.map(function(t){ return '<a class="'+(t[0]===tab?'on':'')+'" onclick="nav(\'#/resident/'+id+'/'+t[0]+'\')">'+t[1]+'</a>'; }).join('')+'</div>';
     if (tab==='today'){
       var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
@@ -4073,8 +4133,8 @@ function auditFullHtml(a, id){
       clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audit/'+id) auditView(id); }, window.__DEMO_TOKEN?2500:30000);
       return h+'</div>';
     } else {
-      h+='<div class="dl noprint">'+(files.length?files.map(function(f,i){ return '<a class="btn'+(i?'':' primary')+'" href="'+esc(f.text)+'" target="_blank" title="Word file">'+esc(f.area)+'</a>'; }).join(''):
-        (a.docx_link?'<a class="btn primary" href="'+esc(a.docx_link)+'" target="_blank">Download Word file</a>':'<button class="primary" onclick="wordFromPage()">Download Word file</button>'))+'<button onclick="print()">Print</button></div>';
+      h+='<div class="dl noprint">'+(files.length?files.map(function(f,i){ return '<a class="btn'+(i?'':' primary')+'" href="'+esc(wordUrl(f.text))+'" title="Download Word file">'+esc(f.area)+'</a>'; }).join(''):
+        (a.docx_link?'<a class="btn primary" href="'+esc(wordUrl(a.docx_link))+'">Download Word file</a>':'<button class="primary" onclick="wordFromPage()">Download Word file</button>'))+'<button onclick="print()">Print</button></div>';
       if (a.next) h+='<div class="card noprint" style="margin-top:10px"><b style="font-weight:500">'+esc(a.next.stage||'Next review')+'</b> <span class="sub">'+(/requested|in progress/.test(a.next.status)?'scheduled for the overnight run.':'ready.')+'</span> <a onclick="nav(\'#/audit/'+a.next.audit_id+'\')">Open it</a></div>';
     }
     h+='<div class="side jump noprint">'+secs.map(function(s){ return '<a onclick="document.getElementById(\'au_'+s[0]+'\').scrollIntoView({behavior:\'smooth\'})">'+s[1]+'</a>'; }).join('')+'</div>';
@@ -4139,8 +4199,8 @@ function auditChecklist(a){
   var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); });
   var h='<div class="crumbs noprint"><a onclick="history.back()">‹ Back</a></div>';
   h+='<div class="auhead"><div><h1>'+esc(a.name)+'</h1><div class="sub">'+esc(a.stage||'Audit')+(a.room?' · Room '+esc(a.room):'')+' · '+esc(a.home||'')+' · '+esc(a.requested_on||'')+'</div></div>';
-  h+='<details class="rmenu noprint"><summary class="btn">Reports</summary><div>'+files.map(function(f){ return '<a href="'+esc(f.text)+'" target="_blank" rel="noopener">'+esc(f.area)+' <span class="sub">Word</span></a>'; }).join('')+
-    (!files.length&&a.docx_link?'<a href="'+esc(a.docx_link)+'" target="_blank" rel="noopener">Audit report <span class="sub">Word</span></a>':'')+
+  h+='<details class="rmenu noprint"><summary class="btn">Reports</summary><div>'+files.map(function(f){ return '<a href="'+esc(wordUrl(f.text))+'">'+esc(f.area)+' <span class="sub">Word</span></a>'; }).join('')+
+    (!files.length&&a.docx_link?'<a href="'+esc(wordUrl(a.docx_link))+'">Audit report <span class="sub">Word</span></a>':'')+
     '<a onclick="nav(\'#/audit/'+a.audit_id+'/full\')">Full report on screen</a><a onclick="nav(\'#/resident/'+a.resident_id+'/today\')">'+esc(firstName)+'\'s page</a></div></details></div>';
   var main=stage2?[].concat(urgent,outs,plan,important,mca,minor):urgent, all=main.length+qs.length, done=main.filter(isDone).length+(qs.length-openQ.length);
   h+='<div id="prog" class="progw"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+done+' of '+all+' done</span></div>';

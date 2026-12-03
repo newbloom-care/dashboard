@@ -268,7 +268,7 @@
   </nav>
   <div class="tright noprint">
     <div class="search"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
-    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a id="pvLink" onclick="pickPreview()">View as a branch manager</a><a onclick="nav('#/password')">Change password</a><a onclick="doSignOut()">Sign out</a></div></details>
+    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a id="pvLink" onclick="pickPreview()">View as a branch manager</a><a id="setLink" onclick="nav('#/settings')">Settings</a><a onclick="nav('#/password')">Change password</a><a onclick="doSignOut()">Sign out</a></div></details>
   </div>
 </header>
 <main><div class="pagewrap"><div id="app"><div class="loading">Loading…</div></div></div></main>
@@ -288,6 +288,29 @@ function $(id){ return document.getElementById(id); }
 function sget(k){ try { var v=sessionStorage.getItem('nb:'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
 function sput(k,v){ try { sessionStorage.setItem('nb:'+k, JSON.stringify(v)); } catch(e){ try{ sessionStorage.clear(); }catch(e2){} } }
 function dropResCache(){ try { RES_P={}; Object.keys(sessionStorage).forEach(function(k){ if(k.indexOf('nb:res:')===0) sessionStorage.removeItem(k); }); } catch(e){} }
+// Word files are stored in Drive; this link downloads the .docx instead of opening it in Google Docs.
+function wordUrl(u){ u=String(u||''); var m=u.match(/\/d\/([A-Za-z0-9_-]{20,})/)||u.match(/[?&]id=([A-Za-z0-9_-]{20,})/); return m?'https://drive.google.com/uc?export=download&id='+m[1]:u; }
+var SHOW_TRENDS=false;
+// ---------- Settings (admins) ----------
+function settingsView(){
+  navBar('settings'); loading();
+  call('getSettings').then(function(c){
+    var on=function(v){ return String(v).toUpperCase()==='TRUE'?' checked':''; };
+    $('app').innerHTML='<h1>Settings</h1><div class="sub">Changes apply from the next overnight run.</div>'+
+      '<div class="card" style="max-width:640px;margin-top:18px">'+
+      '<label style="display:block;font-weight:500;margin-bottom:6px">Audits per night</label><input id="s_apn" type="number" min="1" max="60" value="'+esc(c.audits_per_night)+'" style="width:110px">'+
+      '<p class="sub" style="margin:6px 0 16px">How many care record audits the overnight run completes each night, highest-risk residents first. Each audit takes AI time; raise this when the AI plan allows more.</p>'+
+      '<label style="display:block;font-weight:500;margin-bottom:6px">Morning summary goes to</label><input id="s_to" value="'+esc(c.email_recipients_phase1)+'" placeholder="'+esc(c.recipients_now)+'" style="width:100%">'+
+      '<p class="sub" style="margin:6px 0 16px">Email addresses, separated by commas. Leave blank to send it to all admins. Sent every morning at 08:40 UK with every branch: sync, urgent alerts, new alerts, record queries and audits.</p>'+
+      '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:14px"><input id="s_mgr" type="checkbox"'+on(c.manager_emails)+' style="margin-top:3px"><span>Send each branch manager a morning email for their own branch<div class="sub">Uses the manager email on each branch. Off by default.</div></span></label>'+
+      '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:18px"><input id="s_tr" type="checkbox"'+on(c.show_trends)+' style="margin-top:3px"><span>Show the Trends tab on resident pages<div class="sub">Still being developed. Hidden for everyone while this is off.</div></span></label>'+
+      '<button class="primary" onclick="saveSettingsUI()">Save settings</button></div>';
+  }).catch(fail);
+}
+function saveSettingsUI(){
+  call('saveSettings', { audits_per_night: $('s_apn').value, email_recipients_phase1: $('s_to').value, manager_emails: $('s_mgr').checked, show_trends: $('s_tr').checked })
+    .then(function(c){ SHOW_TRENDS=String(c.show_trends).toUpperCase()==='TRUE'; sdel('aov'); toast('Settings saved'); settingsView(); }).catch(function(e){ toast(e.message); });
+}
 function sdel(k){ try { sessionStorage.removeItem('nb:'+k); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }
 function ssSet(k,v){ try { if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v); } catch(e){} }
@@ -384,7 +407,7 @@ function start(){
   if (!location.hash || location.hash==='#/' ) GROUP_P=call('getGroup').then(function(d){ sput('group',d); return d; }).catch(function(){ return null; });
   rawCall('whoAmI',[TOKEN]).then(function(r){
     if(!r.ok) return signedOut();
-    ME=r.user; HOMES=r.homes;
+    ME=r.user; HOMES=r.homes; SHOW_TRENDS=!!r.show_trends;
     $('top').style.display='flex'; document.body.classList.remove('out'); $('who').textContent=ME.name;
     var pb=$('pvbar'); if(pb) pb.remove();
     if (r.preview) document.body.insertAdjacentHTML('afterbegin','<div id="pvbar" class="noprint" style="position:sticky;top:0;z-index:60;background:#26272a;color:#f3f3f1;font-size:13px;padding:8px 16px;display:flex;gap:14px;justify-content:center;align-items:center">Previewing the branch manager view for '+esc((HOMES[0]||{}).name||'')+'. Changes are turned off. <a style="color:#fff;text-decoration:underline;cursor:pointer" onclick="exitPreview()">Exit preview</a></div>');
@@ -412,6 +435,7 @@ function navBar(active){
   var on={group:'i_home'}[active]||{clarifications:'i_clar',audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
   if ($('i_people')) $('i_people').style.display = ME.role==='admin' ? '' : 'none';
   if ($('pvLink')) $('pvLink').style.display = ME.role==='admin' ? '' : 'none';
+  if ($('setLink')) $('setLink').style.display = ME.role==='admin' ? '' : 'none';
   if ($('mgrLink')) $('mgrLink').style.display = ME.role==='admin' ? '' : 'none';
 }
 function closeMenus(){}
@@ -431,6 +455,7 @@ function route(){
   if (v==='residents') return residentsHub();
   if (v==='list') return listView(ROUTE[1]);
   if (v==='managers') return managersView();
+  if (v==='settings') return settingsView();
   if (v==='password') return passwordView();
   nav('#/');
 }
@@ -710,7 +735,7 @@ function bForms(d){
   if(!d.trackers.length) return '<p class="empty">No daily checks yet. They are filled in from PCS after the next sync.</p>';
   return d.trackers.map(function(t){ var data={}; try{ data=JSON.parse(t.json); }catch(e){}
     var rows=data.rows||[], cols=data.columns||(rows[0]?Object.keys(rows[0]):[]);
-    var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(t.docx_link)+'" target="_blank" style="text-transform:none;letter-spacing:0">Word file ↗</a>':'')+'</h2>';
+    var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(wordUrl(t.docx_link))+'" style="text-transform:none;letter-spacing:0">Download Word file</a>':'')+'</h2>';
     var byRoom={}; d.residents.forEach(function(x){ byRoom[String(x.room)]=x.resident_id; });
     h+='<table><tr>'+cols.map(function(c){return '<th>'+esc(c)+'</th>';}).join('')+'</tr>'+rows.map(function(r){ var rid=byRoom[String(r['Room number']||r.Room||'')]; return '<tr'+(rid?' class="click" onclick="nav(\'#/resident/'+rid+'\')"':'')+'>'+cols.map(function(c){ var v=r[c]; var bad=(/^(✗|No\b)/.test(String(v))||/missed|overdue/i.test(String(v)));
       return '<td'+(bad?' style="color:#9a4a1f;font-weight:700"':'')+'>'+esc(v)+'</td>'; }).join('')+'</tr>'; }).join('')+'</table>';
@@ -726,7 +751,7 @@ function bAudits(d){
     var qa=a.questions?pct(a.answered,a.questions):null;
     return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td class="nw">'+avatar(a.resident_id,a.name,28)+' '+esc(a.name)+'<div class="sub">requested '+esc(a.requested_on)+'</div></td><td>'+auditStatus(a.status)+'<div class="sub">'+esc(a.stage||'')+'</div></td><td>'+
       (a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important')+' ':'')+(a.minor?badge('grey',a.minor+' minor'):'')+(!a.urgent&&!a.important&&!a.minor?'<span class="sub">–</span>':'')+'</td><td style="min-width:120px">'+
-      (a.questions?'<div class="bar"><i style="width:'+qa+'%"></i></div><div class="sub">'+a.answered+' of '+a.questions+'</div>':'<span class="sub">–</span>')+'</td><td>'+(a.docx_link?'<a href="'+esc(a.docx_link)+'" target="_blank" onclick="event.stopPropagation()">Word ↗</a>':'')+'</td></tr>'; }).join('')+'</table>';
+      (a.questions?'<div class="bar"><i style="width:'+qa+'%"></i></div><div class="sub">'+a.answered+' of '+a.questions+'</div>':'<span class="sub">–</span>')+'</td><td>'+(a.docx_link?'<a href="'+esc(wordUrl(a.docx_link))+'" onclick="event.stopPropagation()">Word</a>':'')+'</td></tr>'; }).join('')+'</table>';
 }
 function bHandover(d){
   var alertsBy={}; d.findings.forEach(function(x){ if(x.resident_id) (alertsBy[x.resident_id]=alertsBy[x.resident_id]||[]).push(x); });
@@ -804,7 +829,7 @@ function drawResident(id, tab, d){
       '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Request full audit</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
-    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat([['trends','Trends'],['profile','Clinical profile'],['records','Registers & audits']]);
+    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['profile','Clinical profile'],['records','Registers & audits']]);
     h+='<div class="tabs">'+tabs.map(function(t){ return '<a class="'+(t[0]===tab?'on':'')+'" onclick="nav(\'#/resident/'+id+'/'+t[0]+'\')">'+t[1]+'</a>'; }).join('')+'</div>';
     if (tab==='today'){
       var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
@@ -985,8 +1010,8 @@ function auditFullHtml(a, id){
       clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audit/'+id) auditView(id); }, window.__DEMO_TOKEN?2500:30000);
       return h+'</div>';
     } else {
-      h+='<div class="dl noprint">'+(files.length?files.map(function(f,i){ return '<a class="btn'+(i?'':' primary')+'" href="'+esc(f.text)+'" target="_blank" title="Word file">'+esc(f.area)+'</a>'; }).join(''):
-        (a.docx_link?'<a class="btn primary" href="'+esc(a.docx_link)+'" target="_blank">Download Word file</a>':'<button class="primary" onclick="wordFromPage()">Download Word file</button>'))+'<button onclick="print()">Print</button></div>';
+      h+='<div class="dl noprint">'+(files.length?files.map(function(f,i){ return '<a class="btn'+(i?'':' primary')+'" href="'+esc(wordUrl(f.text))+'" title="Download Word file">'+esc(f.area)+'</a>'; }).join(''):
+        (a.docx_link?'<a class="btn primary" href="'+esc(wordUrl(a.docx_link))+'">Download Word file</a>':'<button class="primary" onclick="wordFromPage()">Download Word file</button>'))+'<button onclick="print()">Print</button></div>';
       if (a.next) h+='<div class="card noprint" style="margin-top:10px"><b style="font-weight:500">'+esc(a.next.stage||'Next review')+'</b> <span class="sub">'+(/requested|in progress/.test(a.next.status)?'scheduled for the overnight run.':'ready.')+'</span> <a onclick="nav(\'#/audit/'+a.next.audit_id+'\')">Open it</a></div>';
     }
     h+='<div class="side jump noprint">'+secs.map(function(s){ return '<a onclick="document.getElementById(\'au_'+s[0]+'\').scrollIntoView({behavior:\'smooth\'})">'+s[1]+'</a>'; }).join('')+'</div>';
@@ -1051,8 +1076,8 @@ function auditChecklist(a){
   var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); });
   var h='<div class="crumbs noprint"><a onclick="history.back()">‹ Back</a></div>';
   h+='<div class="auhead"><div><h1>'+esc(a.name)+'</h1><div class="sub">'+esc(a.stage||'Audit')+(a.room?' · Room '+esc(a.room):'')+' · '+esc(a.home||'')+' · '+esc(a.requested_on||'')+'</div></div>';
-  h+='<details class="rmenu noprint"><summary class="btn">Reports</summary><div>'+files.map(function(f){ return '<a href="'+esc(f.text)+'" target="_blank" rel="noopener">'+esc(f.area)+' <span class="sub">Word</span></a>'; }).join('')+
-    (!files.length&&a.docx_link?'<a href="'+esc(a.docx_link)+'" target="_blank" rel="noopener">Audit report <span class="sub">Word</span></a>':'')+
+  h+='<details class="rmenu noprint"><summary class="btn">Reports</summary><div>'+files.map(function(f){ return '<a href="'+esc(wordUrl(f.text))+'">'+esc(f.area)+' <span class="sub">Word</span></a>'; }).join('')+
+    (!files.length&&a.docx_link?'<a href="'+esc(wordUrl(a.docx_link))+'">Audit report <span class="sub">Word</span></a>':'')+
     '<a onclick="nav(\'#/audit/'+a.audit_id+'/full\')">Full report on screen</a><a onclick="nav(\'#/resident/'+a.resident_id+'/today\')">'+esc(firstName)+'\'s page</a></div></details></div>';
   var main=stage2?[].concat(urgent,outs,plan,important,mca,minor):urgent, all=main.length+qs.length, done=main.filter(isDone).length+(qs.length-openQ.length);
   h+='<div id="prog" class="progw"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+done+' of '+all+' done</span></div>';
