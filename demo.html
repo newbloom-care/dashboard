@@ -150,7 +150,7 @@ var API_GET_ = {
   // Audits waiting to be written by the review.
   // Audits waiting to be written by the review: requests from the dashboard first, then Stage 2s, then the weekly reviews.
   // Each item says which kind it is, how to do it, and what earlier audits and staff answers already settled.
-  auditQueue: function (p) { return auditQueue_(p && p.limit); },
+  auditQueue: function (p) { return auditQueue_(p && p.limit, !(p && String(p.claim) === '0')); },   // every run claims what it is given (claim=0 to only look)
   table: function (p) {
     // accounts, settings and the access log are never handed out through the machine API
     if (['Users', 'Config', 'AccessLog'].indexOf(p.tab) >= 0) throw new Error('tab not available: ' + p.tab);
@@ -657,8 +657,11 @@ var STAGE_HOW_ = {
   'Stage 2 – Confirm': 'Staff have answered the questions ("previous.answered"). Re-read the record, treat each answer as the agreed fact, check PCS now matches it (if not: Important finding "record not yet updated to match the answer to question N"), write the final reports with an action_plan. Also "corrected" [{finding (the Stage 1 finding text, copied exactly), how}], "outstanding" [{finding, action, owner, by}] and "unanswered" [question text] (unanswered questions are findings too). Follow-up questions only where an answer opened one ("follows").'
 };
 
-function auditQueue_(limitOverride) {
+// claim: the caller is about to write these audits, so mark them "in progress" and hand them to nobody else for 3 hours.
+// That lets several overnight sessions work through the list at once without doing the same resident twice.
+function auditQueue_(limitOverride, claim) {
   var limit = Math.min(Number(limitOverride) || Number(config_('audits_per_night', 12)) || 12, 60);
+  var stale = Date.now() - 3 * 3600000;
   var all = readTab_('Audits'), items = readTab_('AuditItems');
   var rank = function (a) { return a.priority === 'next' ? -1 : a.requested_by === 'weekly schedule' ? 2 : /Stage 2/.test(a.stage) ? 1 : 0; };
   // Within the same kind, residents most at risk first (open urgent alerts, then action alerts), and the branches take turns
@@ -666,11 +669,13 @@ function auditQueue_(limitOverride) {
   var risk = {};
   readTab_('Findings').forEach(function (f) { if (/resolved|done|dismiss|not needed/.test(f.status || '')) return;
     risk[f.resident_id] = (risk[f.resident_id] || 0) + (f.level === 'urgent' ? 10 : f.level === 'action' ? 1 : 0); });
-  var q = all.filter(function (a) { return a.status === 'requested'; })
+  var q = all.filter(function (a) { return a.status === 'requested' || (a.status === 'in progress' && (!a.claimed_on || new Date(a.claimed_on).getTime() < stale)); })
     .sort(function (a, b) { return rank(a) - rank(b) || (risk[b.resident_id] || 0) - (risk[a.resident_id] || 0) || new Date(a.requested_on) - new Date(b.requested_on); });
   var turn = {}; q.forEach(function (a) { var k = rank(a) + '|' + a.home_id; turn[k] = (turn[k] || 0) + 1; a._turn = turn[k]; });
   q.sort(function (a, b) { return rank(a) - rank(b) || a._turn - b._turn || (risk[b.resident_id] || 0) - (risk[a.resident_id] || 0); });
-  return { waiting: q.length, limit: limit, items: q.slice(0, limit).map(function (a) {
+  var picked = q.slice(0, limit);
+  if (claim && picked.length) { var now = new Date(); upsert_('Audits', ['audit_id'], picked.map(function (a) { return { audit_id: a.audit_id, status: 'in progress', claimed_on: now }; })); bumpVer_(); }
+  return { waiting: q.length, limit: limit, items: picked.map(function (a) {
     var stage = a.stage || 'Stage 1 – Clarify';
     return { audit_id: a.audit_id, home_id: a.home_id, resident_id: a.resident_id, requested_on: fmtDate_(a.requested_on), stage: stage,
       how: STAGE_HOW_[stage] || STAGE_HOW_['Stage 1 – Clarify'], previous: previousAudit_(a, all, items) };
@@ -803,13 +808,13 @@ function auditsOverview_(u) {
     var openUrgent = items.filter(function (i) { return i.home_id === h.home_id && i.type === 'urgent' && i.status === 'open'; }).length;
     return { home_id: h.home_id, name: h.name, residents: hr.length, audited: hr.filter(function (r) { return done[r.resident_id]; }).length, pending: pending, open_urgent: openUrgent };
   });
-  var perNight = Number(config_('audits_per_night', 12)) || 12, waiting = audits.filter(function (a) { return a.status === 'requested'; }).length;
+  var perNight = Number(config_('audits_per_night', 12)) || 12, waiting = audits.filter(function (a) { return /requested|in progress/.test(a.status); }).length;
   // finished audits first (newest first), then the ones still waiting
   var recent = audits.slice().sort(function (a, b) { var wa = /requested|in progress/.test(a.status) ? 1 : 0, wb = /requested|in progress/.test(b.status) ? 1 : 0;
     return wa - wb || new Date(b.completed || b.requested_on) - new Date(a.completed || a.requested_on); }).slice(0, 25).map(function (a) {
     var r = byRes[a.resident_id] || findResident_(a.resident_id) || {}, h = homes.filter(function (x) { return x.home_id === a.home_id; })[0] || {};
     var ai = items.filter(function (i) { return i.audit_id === a.audit_id; });
-    return { audit_id: a.audit_id, name: r.name || '', room: r.room || '', home: h.name || '', status: a.status, requested_on: fmtDate_(a.requested_on, 'd MMM'),
+    return { audit_id: a.audit_id, name: r.name || '', room: r.room || '', home: h.name || '', status: a.status, requested_on: fmtDate_(a.requested_on, 'd MMM'), completed: a.completed ? fmtDate_(a.completed, 'd MMM HH:mm') : '',
       urgent: ai.filter(function (i) { return i.type === 'urgent'; }).length, important: ai.filter(function (i) { return i.type === 'important'; }).length, docx_link: a.docx_link || '' };
   });
   // Audits finished each night, last 7 nights. A night runs from noon to noon UK time, so an audit finished at 03:00 counts
@@ -1383,7 +1388,7 @@ function buildHomeSnapshot_(homeId) {
 
   var trackers = readTab_('TrackerForms').filter(function (t) { return t.home_id === homeId; })
     .sort(function (a, b) { return new Date(b.created) - new Date(a.created); }).slice(0, 8)
-    .map(function (t) { return { form: t.form, date: fmtDate_(ukDate_(t.date), 'EEE d MMM'), json: t.json, trends: t.trends, docx_link: t.docx_link, doc_link: t.doc_link }; });
+    .map(function (t) { return { form: t.form, date: fmtDate_(t.created || ukDate_(t.date), 'EEE d MMM'), json: t.json, trends: t.trends, docx_link: t.docx_link, doc_link: t.doc_link }; });
   var audits = readTab_('Audits').filter(function (a) { return a.home_id === homeId; })
     .sort(function (a, b) { return new Date(b.requested_on) - new Date(a.requested_on); })
     .map(function (a) { return auditOut_(a, names); });
@@ -2310,7 +2315,7 @@ var SCHEMA = {
     'next_step', 'confidence', 'source', 'rule_id', 'first_seen', 'last_seen', 'due', 'status', 'status_by', 'status_on',
     'status_note', 'run_id', 'pcs_link', 'urgent_rule', 'cqc', 'record_in_pcs', 'pcs_check', 'pcs_checked_on'],
   TrackerForms: ['form_id', 'home_id', 'form', 'date', 'data_date', 'json', 'trends', 'doc_link', 'docx_link', 'created'],
-  Audits: ['audit_id', 'home_id', 'resident_id', 'stage', 'requested_by', 'requested_on', 'status', 'docx_link', 'summary', 'completed', 'doc_link', 'priority'],
+  Audits: ['audit_id', 'home_id', 'resident_id', 'stage', 'requested_by', 'requested_on', 'status', 'docx_link', 'summary', 'completed', 'doc_link', 'priority', 'claimed_on'],
   AuditItems: ['item_id', 'audit_id', 'home_id', 'resident_id', 'type', 'area', 'text', 'evidence', 'action', 'owner', 'due', 'theme',
     'status', 'answer', 'answered_by', 'answered_on'],
   Metrics: ['home_id', 'date', 'residents', 'in_hospital', 'urgent', 'action', 'watch', 'overdue_alerts', 'fluid_met', 'fluid_total', 'fluid_low',
@@ -3742,6 +3747,7 @@ function renderGroup(d){
         '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></div></section></div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p></div>';
   $('app').innerHTML=h; fitHome();
+  if (!ao) call('getAuditsOverview').then(function(x){ sput('aov', x); if($('aotile')) $('aotile').innerHTML=audTile(x); }).catch(function(){});
   Promise.all(HOMES.map(function(x){ return fetchBranch(x.home_id).catch(function(){ return null; }); })).then(function(all){
     window.__TD=[]; all.filter(Boolean).forEach(function(b){ b.findings.forEach(function(f){ f.home_id=b.home.home_id; f.home=b.home.name; window.__TD.push(f); }); });
     todoRender(window.__TDF||'now');
@@ -3928,6 +3934,7 @@ function bRegisters(d, sub){
     return '<tr'+(r.resident_id?' class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"':'')+'><td class="nw">'+esc(r.name||'')+'</td><td><b>'+esc(r.title)+'</b><div class="sub">'+esc(r.detail)+'</div></td><td class="nw">'+esc(r.date)+'</td><td class="nw">'+esc(r.due)+
       (r.due_days!==null&&r.due_days!==undefined?(r.due_days<0?' '+badge('urgent','passed'):r.due_days===0?' '+badge('action','today'):r.due_days<=30?' '+badge('watch',r.due_days+(r.due_days===1?' day':' days')):''):'')+'</td><td>'+esc(r.status)+'</td></tr>'; }).join('')+'</table>';
 }
+var FORM_NAME={'LIVE DATA – PCS':'Daily care check (Live Data – PCS)','LIVE DATA – PLAN':'Care delivery check (Live Data – Plan)'};
 var FORM_HELP={
   'Resident':'The resident this row is about. Click a row to open their page.',
   'Fluid target met':'Whether the resident drank their daily fluid target in PCS yesterday (amount drunk / target).',
@@ -3946,7 +3953,7 @@ function bForms(d){
   if(!d.trackers.length) return '<p class="empty">No daily checks yet. They are filled in from PCS after the next sync.</p>';
   return d.trackers.map(function(t){ var data={}; try{ data=JSON.parse(t.json); }catch(e){}
     var rows=data.rows||[], cols=data.columns||(rows[0]?Object.keys(rows[0]):[]);
-    var h='<h2 style="margin-top:6px">'+esc(t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(wordUrl(t.docx_link))+'" style="text-transform:none;letter-spacing:0">Download Word file</a>':'')+'</h2>';
+    var h='<h2 style="margin-top:6px">'+esc(FORM_NAME[t.form]||t.form)+' · '+esc(t.date)+(t.docx_link?' · <a href="'+esc(wordUrl(t.docx_link))+'" style="text-transform:none;letter-spacing:0">Download Word file</a>':'')+'</h2>';
     // match each row to the right resident by room AND initials (two residents can share a room number)
     var norm=function(x){ return String(x||'').replace(/[^a-z]/gi,'').toUpperCase(); }, byKey={}, byRoom={};
     d.residents.forEach(function(x){ byKey[String(x.room)+'|'+norm(x.initials||initials(x.name))]=x; (byRoom[String(x.room)]=byRoom[String(x.room)]||[]).push(x); });
@@ -4127,8 +4134,8 @@ function auditsHub(){
         '<div class="big">'+x.audited+'<span> of '+x.residents+' residents audited</span></div><div class="bar"><i style="width:'+pc+'%"></i></div>'+
         '<div class="sub" style="margin:6px 0 12px">Last 90 days'+(x.pending?' · '+x.pending+' waiting':'')+'</div>'+
         '<div class="actions" style="margin-top:0"><a class="btn" onclick="nav(\'#/audits/'+x.home_id+'\')">Location report</a></div></div>'; }).join('')+'</div>';
-    h+='<h2>Recent audits</h2>'+(d.recent.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Status</th><th>Findings</th><th class="hide-sm">Requested</th></tr>'+d.recent.map(function(a){
-      return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+auditStatus(a.status)+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
+    h+='<h2>Recent audits</h2>'+(d.recent.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Status</th><th>Findings</th><th class="hide-sm">Completed</th></tr>'+d.recent.map(function(a){
+      return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+auditStatus(a.status)+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+(a.completed?esc(a.completed):'<span class="sub">requested '+esc(a.requested_on)+'</span>')+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
     h+='<div id="grp_sum"></div>';
     if ((d.nights_done||[]).length){ var mx=Math.max.apply(null, d.nights_done.map(function(x){ return x.n; }).concat([d.per_night||1]));
       h+='<h2>Audits completed each night</h2><div class="sub" style="margin-bottom:10px">The last 7 nights, including tonight so far. The target is about '+d.per_night+' a night (change it in Settings).</div><div class="nightbars">'+d.nights_done.map(function(x){
@@ -4303,7 +4310,7 @@ function auditChecklist(a){
   h+='<div id="prog" class="progw" data-act="'+(stage2?'actions':'urgent actions')+'"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+progText(main.filter(isDone).length, main.length, qs.length-openQ.length, qs.length, stage2?'actions':'urgent actions')+'</span></div>';
   h+='<div class="sub howau noprint">'+(stage2?'This is the follow-up audit: it checks whether PCS now matches the answers staff gave. Tick each action as it is put right.'
     :'How this works: the system read '+esc(firstName)+'\'s whole care record in PCS. Fix anything under "Do today" and tick it off, then answer the questions only staff can answer. Once every question is answered, a follow-up audit runs overnight and writes the final report.')+'</div>';
-  if (a.summary){ var s=String(a.summary), cut=s.search(/[.!?]\s/); var lead=cut>0&&cut<260?s.slice(0,cut+1):s.slice(0,240)+(s.length>240?'…':'');
+  if (a.summary){ var s=String(a.summary), mm=s.match(/^[\s\S]{60,320}?[a-z0-9\)%][.!?](?=\s)/); var lead=mm?mm[0]:s.slice(0,240)+(s.length>240?'…':'');
     h+='<div class="card lead">'+esc(lead)+(s.length>lead.length||pos.length?'<details class="more2"><summary>Read more</summary><p>'+esc(s)+'</p>'+(pos.length?'<b style="font-weight:500">Done well</b><ul>'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul>':'')+'</details>':'')+'</div>'; }
   var n=0, step=function(title, sub){ n++; return '<div class="stephd"><b>'+n+'</b><div>'+title+(sub?'<div class="sub" style="font-weight:400;font-size:13px">'+sub+'</div>':'')+'</div></div>'; };
   var list=function(items, when, extra){ return items.map(function(i){ return ckItem(i, when, extra); }).join(''); };
