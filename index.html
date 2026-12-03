@@ -240,6 +240,8 @@
   .tiles.two-t { grid-template-columns:repeat(2,minmax(0,1fr)); }
   body.homefit main { padding-bottom:0 !important; } body.homefit main .pagewrap { padding-top:22px !important; padding-bottom:0 !important; }
   .formhelp { display:grid; grid-template-columns:200px 1fr; gap:6px 14px; margin:8px 0 0; font-size:13.5px; } .formhelp dt { font-weight:500; } .formhelp dd { margin:0; color:var(--ink2); }
+  .nightbars { display:grid; gap:6px; max-width:560px; } .nb { display:grid; grid-template-columns:96px 1fr 36px; align-items:center; gap:10px; font-size:13.5px; }
+  .nbl { color:var(--ink2); } .nbt { height:8px; border-radius:4px; background:rgba(0,0,0,.06); overflow:hidden; } .nbt i { display:block; height:100%; background:var(--ink2); border-radius:4px; } .nb b { font-weight:500; text-align:right; }
   .howau { margin:6px 0 14px; max-width:760px; line-height:1.5; }
   .fit { display:flex; flex-direction:column; gap:16px; min-height:0; } .fit .fithd h1.hello { font-size:clamp(28px,2.8vw,40px); margin:0 0 4px; }
   .fit .tiles.four { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:0; } .fit .tiles.four > span { display:contents; }
@@ -869,7 +871,7 @@ function drawResident(id, tab, d){
     var r=d.resident; if (r.avatar) AV[id]=r.avatar;
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+'<a onclick="nav(\'#/branch/'+r.home_id+'/residents\')">'+esc(r.home)+'</a><span>›</span>'+esc(r.name)+'</div>';
     h+='<div style="display:flex;gap:18px;align-items:center;margin-top:6px">'+avatar(id, r.name, 84)+'<div><h1>'+esc(r.name)+'</h1><div class="sub">Room '+esc(r.room)+(r.age?' · '+r.age+' years':'')+(r.admitted?' · admitted '+esc(r.admitted):'')+(r.eol?' · '+esc(r.eol):'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
-      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><a onclick="askAudit(\''+id+'\')">Audit next</a><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
+      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><button class="primary" style="padding:6px 14px" onclick="askAudit(\''+id+'\')" data-tip="Puts this resident at the front of tonight\'s audit list">Audit next</button><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
     var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['profile','Clinical profile'],['records','Registers & audits']]);
@@ -896,7 +898,7 @@ function drawResident(id, tab, d){
       h+='<p class="sub">'+d.documents+' scanned documents copied from PCS.</p>';
     } else {
       h+='<h2 style="margin-top:0">Registers</h2>'+(d.registers.length?'<table>'+d.registers.map(function(x){ return '<tr><td>'+esc(x.type)+'</td><td><b>'+esc(x.title)+'</b><div class="sub">'+esc(x.detail)+'</div></td><td class="nw">'+esc(x.date)+'</td><td class="nw">'+esc(x.due)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Nothing on the registers.</p>');
-      h+='<h2>Audits</h2>'+(d.audits.length?'<table>'+d.audits.map(function(a){ return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td>'+esc(a.requested_on)+'</td><td>'+esc(a.status)+'</td><td>'+a.urgent+' urgent · '+a.important+' important · '+a.minor+' minor</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. <a onclick="askAudit(\''+id+'\')">Request one</a>.</p>');
+      h+='<h2>Audits</h2>'+(d.audits.length?'<table>'+d.audits.map(function(a){ return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td>'+esc(a.requested_on)+'</td><td>'+esc(a.status)+'</td><td>'+a.urgent+' urgent · '+a.important+' important · '+a.minor+' minor</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. <button class="primary" style="padding:6px 14px;margin-left:6px" onclick="askAudit(\''+id+'\')">Audit next</button></p>');
     }
     h+='<p class="advisory">'+esc(d.advisory)+'</p>';
     $('app').innerHTML=h;
@@ -956,6 +958,9 @@ function auditsHub(){
     h+='<h2>Recent audits</h2>'+(d.recent.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Status</th><th>Findings</th><th class="hide-sm">Requested</th></tr>'+d.recent.map(function(a){
       return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+auditStatus(a.status)+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+esc(a.requested_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
     h+='<div id="grp_sum"></div>';
+    if ((d.nights_done||[]).length){ var mx=Math.max.apply(null, d.nights_done.map(function(x){ return x.n; }).concat([d.per_night||1]));
+      h+='<h2>Audits completed each night</h2><div class="sub" style="margin-bottom:10px">The last 7 nights, including tonight so far. The target is about '+d.per_night+' a night (change it in Settings).</div><div class="nightbars">'+d.nights_done.map(function(x){
+        return '<div class="nb"><span class="nbl">'+esc(x.night)+'</span><span class="nbt"><i style="width:'+Math.round(100*x.n/mx)+'%"></i></span><b>'+x.n+'</b></div>'; }).join('')+'</div>'; }
     $('app').innerHTML=h;
     var gs=sget('gas'), drawGs=function(g){ if(!g.rows.length||!$('grp_sum')) return;
       var cell=function(c){ if(c.pct===null) return '<td class="sub">–</td>'; var d=c.prev===null?'':c.pct>c.prev?' ▲':c.pct<c.prev?' ▼':'';
