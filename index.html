@@ -186,7 +186,7 @@
   .rep .step { display:flex; align-items:center; gap:10px; padding:5px 0; color:var(--mute); font-size:14px; } .rep .step.on { color:var(--ink); }
   .rep .step i { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-size:12px; box-shadow:inset 0 0 0 1.5px var(--faint); } .rep .step.on i { background:var(--ink); color:#fff; box-shadow:none; }
 
-  /* ---- Dec 2026: flat and quiet (after Jonathan's Covenant and home dashboards). Hairlines, no glass, one column under a top bar. ---- */
+  /* ---- Dec 2026: flat and quiet . Hairlines, no glass, one column under a top bar. ---- */
   :root { --paper:#fbfbf8; --page:#eceee9; --hair:#dfe2db; --ink:#1b1f1c; --ink2:#4f5550; --mute:#878d87; --glass2:var(--paper); --edge:var(--hair); --lift:none; }
   body { background:var(--page) !important; font-size:15px; }
   .topbar { position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:20px; max-width:1180px; margin:0 auto; padding:14px 32px; background:var(--page); border-bottom:1px solid var(--hair); }
@@ -694,7 +694,7 @@ function alertHtml(a, o){
   return '<div class="alert '+esc(a.level)+'" id="al_'+esc(a.finding_id)+'"><div class="line" onclick="this.parentNode.classList.toggle(\'open\')">'+who+
     '<div class="t">'+esc(a.title)+'<div class="sub" style="font-weight:400">'+(o.home?esc(a.home)+' · ':'')+(a.resident_id?esc(a.name||a.initials)+' · Room '+esc(a.room):'Whole home')+'</div></div>'+
     '<span class="hide-sm">'+badge(a.level)+'</span><button class="quick noprint" onclick="event.stopPropagation();decide(\''+esc(a.finding_id)+'\',\'done\')">Done</button><span class="m">'+(a.overdue_days?'<span style="color:#d92d20">'+a.overdue_days+'d overdue</span>':(+a.days_open?'open '+a.days_open+'d':'new today'))+'</span></div>'+
-    '<div class="detail"><p><b>Clinical rationale</b>'+esc(a.reason)+'</p><p><b>Evidence from PCS</b>'+esc(a.evidence)+'</p><p><b>Recommended action</b>'+esc(a.next_step)+'</p>'+
+    '<div class="detail"><p><b>Clinical rationale</b>'+esc(a.reason)+'</p><p><b>Evidence from PCS</b>'+esc(a.evidence)+'</p><p><b>Recommended action</b>'+esc(a.next_step||'Check the PCS record, act on it as your policy requires, record what was done in PCS, then press Done.')+'</p>'+
     (a.record_in_pcs?'<p><b>PCS documentation</b>'+esc(a.record_in_pcs)+'</p>':'')+
     '<p class="sub">'+(a.cqc?'CQC: '+esc(a.cqc)+' · ':'')+'Confidence: '+esc(a.confidence||'')+'</p>'+
     '<div class="actions"><a class="noprint" href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' ↗</a>'+(a.resident_id?'<a onclick="nav(\'#/resident/'+a.resident_id+'/alerts\')">Resident page</a>':'')+'</div>'+
@@ -923,7 +923,7 @@ function drawResident(id, tab, d){
 }
 // One resident's clarifications: every open one from every review. Answer or tick each, then Save. When none are left the tab goes.
 function questionsHtml(qs, id, homeId){
-  var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); });
+  var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); }); openQ.sort(function(x,y){ return (isMedQ(y)?1:0)-(isMedQ(x)?1:0); });
   var card=function(q){ return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+esc(q.area||'')+(q.asked?' · raised '+esc(q.asked):'')+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+
     '<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner||q.needed?'<div class="sub">'+(q.owner?'Responsible: '+esc(q.owner):'')+(q.owner&&q.needed?' · ':'')+(q.needed?'Evidence needed: '+esc(q.needed):'')+'</div>':'')+
     '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Answer">'+esc(q.answer||'')+'</textarea>'+(q.answer?'':'<label class="tick noprint"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Resolved (records corrected)</label>')+(q.answered_by?'<div class="sub">Completed by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
@@ -1100,7 +1100,7 @@ function auditFullHtml(a, id){
       var qcard=function(q){ var ix=qs.indexOf(q);
         return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+(ix+1)+'. '+esc(q.area)+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+'<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner?'<div class="sub">Responsible: '+esc(q.owner)+(q.action?' · Evidence needed: '+esc(q.action):'')+'</div>':'')+
           '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Response">'+esc(q.answer||'')+'</textarea>'+(q.answered_by?'<div class="sub">Answered by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
-      var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); });
+      var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); }); openQ.sort(function(x,y){ return (isMedQ(y)?1:0)-(isMedQ(x)?1:0); });
       h+='<h2 id="au_q">Record queries ('+doneQ.length+' of '+qs.length+' complete)</h2>';
       h+='<div class="actions noprint" style="margin-bottom:10px"><a class="btn primary" onclick="nav(\'#/resident/'+a.resident_id+'/questions\')">Respond on the resident page</a></div>';
       if (openQ.length) h+=openQ.map(qcard).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitAnswers(\''+a.audit_id+'\')">Submit answers</button>'+(!/Stage 2/.test(a.stage||'')&&!a.next?'<button onclick="askStage2(\''+a.audit_id+'\')">Request follow-up review</button>':'')+'</div>';
@@ -1133,7 +1133,8 @@ function ckItem(i, when, extra){ var d=isDone(i);
     '<div class="ckm">'+[i.owner, i.due||when].filter(Boolean).map(esc).join(' · ')+((i.action||i.evidence)?' · <span class="more">details</span>':'')+'</div>'+
     '<div class="ckd">'+(i.action?'<div><b style="font-weight:500">What to do:</b> '+esc(i.action)+'</div>':'')+(i.evidence?'<div class="sub" style="margin-top:4px">'+esc(i.evidence)+'</div>':'')+'</div></div></div>'; }
 // One clarification, survey style: the question, a short answer box, and a tick for "already corrected in PCS".
-function ckQ(q, n){ var ans=String(q.answer||'').trim(), why=q.evidence||'', med=/medic|allerg|drug|prescri|eMAR|dose/i.test((q.area||'')+' '+q.text);
+function isMedQ(q){ return /medic|allerg|drug|prescri|eMAR|dose/i.test((q.area||'')+' '+q.text); }
+function ckQ(q, n){ var ans=String(q.answer||'').trim(), why=q.evidence||'', med=isMedQ(q);
   var todo=q.action||q.needed||'';
   return '<div class="cq'+(ans?' done':'')+'" id="cq_'+esc(q.item_id)+'"><div class="cqn">'+(ans?'✓':n)+'</div><div style="flex:1;min-width:0">'+(med&&!ans?'<div class="ckm" style="color:#b3261e;font-weight:500">Medication: act today</div>':'')+'<div class="ckt">'+esc(q.text)+'</div>'+
     (why?'<div class="ckm" style="margin-top:6px"><b style="font-weight:500">Where the records disagree:</b> '+esc(why)+'</div>':'')+
