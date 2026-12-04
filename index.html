@@ -466,6 +466,7 @@ function route(){
   if (v==='clarifications') return clarView();
   if (v==='careplan') return carePlanView(ROUTE[1]);
   if (v==='audits') return ROUTE[1] ? homeAuditView(ROUTE[1]) : auditsHub();
+  if (v==='governance') return governanceView(ROUTE[1], ROUTE[2], ROUTE[3]);
   if (v==='forms') return formsHub();
   if (v==='residents') return residentsHub();
   if (v==='list') return listView(ROUTE[1]);
@@ -608,7 +609,7 @@ function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not re
 // Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
 // ======================================================================
 var MAIN_SECS=['overview','questions','residents','audits'];
-var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Record queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['handover','Handover sheet']];
+var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Record queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['governance','Monthly governance'],['handover','Handover sheet']];
 function fetchBranch(id, fresh){
   var c=BR[id]; if (c && !fresh && Date.now()-c.t<90000) return Promise.resolve(c.d);
   return call('getBranch', id).then(function(d){ BR[id]={d:d,t:Date.now()}; sput('br:'+id, d); loadAvatars(id); return d; });
@@ -633,7 +634,7 @@ function branchView(id, sec, sub, quiet){
     var main=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])>=0 && (s[0]!=='questions'||nq||sec==='questions'); }), more=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])<0; });
     var inMore=more.filter(function(s){ return s[0]===sec; })[0];
     h+='<div class="layout"><div class="side noprint">'+main.map(tabA).join('')+(inMore?tabA(inMore):'')+'<details class="rmenu"><summary><a>More ▾</a></summary><div>'+more.filter(function(s){ return s!==inMore; }).map(function(s){ return '<a onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]?' <span class="sub">'+counts[s[0]]+'</span>':'')+'</a>'; }).join('')+'</div></details></div><div id="sec">';
-    var f={overview:bOverview, alerts:bAlerts, questions:bQuestions, residents:bResidents, reviews:bReviews, registers:bRegisters, forms:bForms, audits:bAudits, handover:bHandover}[sec]||bOverview;
+    var f={overview:bOverview, alerts:bAlerts, questions:bQuestions, residents:bResidents, reviews:bReviews, registers:bRegisters, forms:bForms, audits:bAudits, governance:bGovernance, handover:bHandover}[sec]||bOverview;
     h+=f(d, sub)+'</div></div><p class="advisory">'+esc(d.advisory)+'</p>';
     $('app').innerHTML=h;
   };
@@ -1029,6 +1030,38 @@ function hubCards(title, sub, sec, extra){
 function formsHub(){ hubCards('Daily checks','The daily care checks (LIVE DATA – PCS every day; LIVE DATA – PLAN on Monday, Wednesday and Friday), filled in from PCS after each sync. Choose a branch.','forms', function(k){ return '<div class="sub">'+(k.missed_mustdo!=null&&k.missed_mustdo!==''?k.missed_mustdo+' missed must-dos yesterday':'')+'</div>'; }); }
 function residentsHub(){ hubCards('Residents','Everyone in residence, with today\'s PCS summary. Choose a branch, or use Find a resident.','residents', function(k){ return '<div class="sub">'+(k.residents||0)+' residents'+(k.fluid_total?' · '+Math.round(100*k.fluid_met/k.fluid_total)+'% met fluid target':'')+'</div>'; });
   $('app').insertAdjacentHTML('beforeend','<h2>Across all branches</h2><div class="chips"><a onclick="nav(\'#/list/fluids\')">Below fluid target</a><a onclick="nav(\'#/list/must\')">Nutrition risk</a><a onclick="nav(\'#/list/reviews\')">Reviews overdue</a></div>'); }
+// ---- Monthly clinical governance report and staff lessons learned memo ----
+function monthName(m){ var p=String(m).split('-'); return ['January','February','March','April','May','June','July','August','September','October','November','December'][Number(p[1])-1]+' '+p[0]; }
+function bGovernance(d, id){
+  var h='<div class="sub" style="margin:18px 0 12px">Each month the system prepares a clinical governance report for the home\'s governance meeting and a lessons learned memo for staff, from that month\'s PCS records. The Home Manager checks the figures and completes the parts only the home knows before sign-off.</div><div id="govlist" class="card sub">Loading…</div>';
+  setTimeout(function(){ call('getGovernance', id).then(function(g){ var el=$('govlist'); if(!el) return;
+    if (!g.list.length){ el.innerHTML='No monthly reports yet for this branch. The first one is prepared after the month ends.'; return; }
+    el.className=''; el.innerHTML='<table><tr><th>Month</th><th>Document</th><th>Prepared</th></tr>'+g.list.map(function(x){ return '<tr class="click" onclick="nav(\'#/governance/'+id+'/'+x.kind+'/'+x.month+'\')"><td class="nw">'+esc(monthName(x.month))+'</td><td><b style="font-weight:500">'+(x.kind==='lessons'?'Staff lessons learned memo':'Clinical governance report')+'</b></td><td class="nw">'+esc(x.updated)+'</td></tr>'; }).join('')+'</table>'; }).catch(function(e){ var el=$('govlist'); if(el) el.textContent=e.message; }); },0);
+  return h; }
+function govText(t){ var out='', inList=false; String(t||'').split('\n').forEach(function(l){ var m=l.match(/^\s*[-•]\s+(.*)$/);
+    if (m){ if(!inList){ out+='<ul>'; inList=true; } out+='<li>'+esc(m[1])+'</li>'; } else { if(inList){ out+='</ul>'; inList=false; } if(l.trim()) out+='<p>'+esc(l)+'</p>'; } }); return out+(inList?'</ul>':''); }
+function govTable(t){ return t&&t.rows&&t.rows.length?'<table><tr>'+(t.headers||[]).map(function(x){ return '<th>'+esc(x)+'</th>'; }).join('')+'</tr>'+t.rows.map(function(r){ return '<tr>'+r.map(function(c){ return '<td>'+esc(c)+'</td>'; }).join('')+'</tr>'; }).join('')+'</table>':''; }
+function governanceView(id, kind, month){
+  loading();
+  call('getGovernance', id, kind, month).then(function(g){ var d=g.doc;
+    var h='<div class="rep"><div class="crumbs"><a onclick="nav(\'#/branch/'+id+'/governance\')">'+esc(g.name)+'</a><span>›</span>Monthly governance</div>';
+    if (!d){ $('app').innerHTML=h+'<div class="card">This document has not been prepared yet.</div></div>'; return; }
+    h+='<h1>'+(kind==='lessons'?'Staff lessons learned':'Home monthly clinical governance meeting')+'</h1><div class="sub">'+esc(g.name)+' · '+esc(monthName(d.month))+' · prepared '+esc(g.updated||'')+' from PCS records. Draft for the Home Manager to check.</div>';
+    h+='<div class="dl noprint"><button class="primary" onclick="wordFromPage()">Download Word file</button><button onclick="print()">Print</button></div>';
+    if ((d.header||[]).length) h+='<table style="margin-top:16px">'+d.header.map(function(x){ return '<tr><td class="nw"><b style="font-weight:500">'+esc(x.label)+'</b></td><td>'+esc(x.value)+'</td></tr>'; }).join('')+'</table>';
+    if (d.intro) h+='<div style="margin-top:14px">'+govText(d.intro)+'</div>';
+    (d.sections||[]).forEach(function(s){ h+='<h2>'+esc((s.no?s.no+'. ':'')+s.title)+'</h2>';
+      if (kind==='lessons'){ h+=(s.found?'<p><b style="font-weight:500">What we found:</b> '+esc(s.found)+'</p>':'')+((s.do||[]).length?'<p><b style="font-weight:500">What you must do:</b></p><ul>'+s.do.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>':''); return; }
+      h+=govText(s.body)+govTable(s.table);
+      if (Number(s.no)===14 && (d.to_confirm||[]).length) h+='<ul>'+d.to_confirm.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>';
+      if (Number(s.no)===15 && (d.actions||[]).length) h+='<table><tr><th>No.</th><th>Action</th><th>Owner</th><th>Target</th></tr>'+d.actions.map(function(a,i){ return '<tr><td>'+(a.no||i+1)+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.owner||'')+'</td><td class="nw">'+esc(a.target||'')+'</td></tr>'; }).join('')+'</table>';
+      if (Number(s.no)===16) h+='<table><tr><th>Item</th><th>Notes</th></tr>'+['Date of meeting','Staff attending','Lessons learned discussed and staff questions','Further actions agreed (add to the home action plan)','How learning will be shared with staff not present'].map(function(x){ return '<tr><td>'+x+'</td><td style="width:55%">&nbsp;</td></tr>'; }).join('')+'</table>';
+      if ((s.learning||[]).length) h+='<p><b style="font-weight:500">Clinical learning and actions</b></p><ul>'+s.learning.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>';
+      if (s.action) h+='<p><b style="font-weight:500">Action:</b> '+esc(s.action)+'</p>'; });
+    if (kind==='lessons') h+='<h2>Staff signatures</h2><table><tr><th>Name</th><th>Role</th><th>Signature</th><th>Date</th></tr>'+[1,2,3,4,5,6,7,8].map(function(){ return '<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>'; }).join('')+'</table>';
+    else h+='<p style="margin-top:22px">Chair / Home Manager signature: ______________________  Date: ____________</p>';
+    $('app').innerHTML=h+'</div>';
+  }).catch(fail); }
 function wordFromPage(){
   var el=document.querySelector('.rep'); if(!el) return; var c=el.cloneNode(true);
   c.querySelectorAll('.noprint,select,textarea,button,.crumbs').forEach(function(n){ n.remove(); }); c.querySelectorAll('.scope b').forEach(function(n){ n.textContent=n.textContent+'  '; });
