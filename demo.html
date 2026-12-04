@@ -673,6 +673,11 @@ function auditQueue_(limitOverride, claim) {
     .sort(function (a, b) { return rank(a) - rank(b) || (risk[b.resident_id] || 0) - (risk[a.resident_id] || 0) || new Date(a.requested_on) - new Date(b.requested_on); });
   var turn = {}; q.forEach(function (a) { var k = rank(a) + '|' + a.home_id; turn[k] = (turn[k] || 0) + 1; a._turn = turn[k]; });
   q.sort(function (a, b) { return rank(a) - rank(b) || a._turn - b._turn || (risk[b.resident_id] || 0) - (risk[a.resident_id] || 0); });
+  // No more than 5 audits per branch per night (noon to noon, UK): counts those already done or claimed tonight.
+  var perHome = Number(config_('audits_per_branch_per_night', 5)) || 5, nowUk = new Date(), noon = new Date(Utilities.formatDate(nowUk, 'Europe/London', "yyyy-MM-dd'T'12:00:00XXX"));
+  if (Number(Utilities.formatDate(nowUk, 'Europe/London', 'H')) < 12) noon = new Date(noon.getTime() - 864e5);
+  var used = {}; all.forEach(function (x) { var t = x.completed || (x.status === 'in progress' ? x.claimed_on : ''); if (t && new Date(t) >= noon && q.indexOf(x) < 0) used[x.home_id] = (used[x.home_id] || 0) + 1; });
+  q = q.filter(function (x) { if (x.priority === 'next') return true; used[x.home_id] = (used[x.home_id] || 0) + 1; return used[x.home_id] <= perHome; });
   var picked = q.slice(0, limit);
   if (claim && picked.length) { var now = new Date(); upsert_('Audits', ['audit_id'], picked.map(function (a) { return { audit_id: a.audit_id, status: 'in progress', claimed_on: now }; })); bumpVer_(); }
   return { waiting: q.length, limit: limit, items: picked.map(function (a) {
@@ -881,8 +886,9 @@ function getHomeAuditReport(token, homeId) {
   var themeList = Object.keys(themes).map(function (k) { var x = themes[k]; return { theme: k, residents: Object.keys(x.residents).length, urgent: x.urgent, important: x.important, minor: x.minor }; })
     .sort(function (a, b) { return b.residents - a.residents || b.urgent - a.urgent; });
   var who = function (rid) { var r = byRes[rid] || findResident_(rid) || {}; return { name: r.name || '', room: r.room || '' }; };
-  var urgent = items.filter(function (i) { return i.type === 'urgent'; }).map(function (i) { var w = who(i.resident_id);
-    return { audit_id: i.audit_id, name: w.name, room: w.room, text: i.text, action: i.action, owner: i.owner, due: i.due, status: i.status, theme: i.theme }; });
+  var listOf = function (t) { return items.filter(function (i) { return i.type === t || (t === 'important' && i.type === 'mca'); }).map(function (i) { var w = who(i.resident_id);
+    return { audit_id: i.audit_id, name: w.name, room: w.room, text: i.text, action: i.action, owner: i.owner, due: i.due, status: i.status, theme: i.theme }; }); };
+  var urgent = listOf('urgent'), important = listOf('important'), minor = listOf('minor');
   var people = res.map(function (r) { var a = latest[r.resident_id], ai = a ? items.filter(function (i) { return i.audit_id === a.audit_id; }) : [];
     var c = function (t) { return ai.filter(function (i) { return i.type === t; }).length; };
     return { resident_id: r.resident_id, name: r.name, room: r.room, audit_id: a ? a.audit_id : '', date: a ? fmtDate_(a.completed || a.requested_on, 'd MMM') : '',
@@ -891,7 +897,7 @@ function getHomeAuditReport(token, homeId) {
   logAccess_(u.email, 'view location audit', homeId, '', '');
   var nAud = Object.keys(latest).length;
   themeList.forEach(function (t) { t.systemic = nAud >= 3 && t.residents * 3 >= nAud; });   // protocol 10.2: a third or more of residents
-  return plain_({ home_id: homeId, name: h.name, residents: res.length, audited: nAud, pending: pending, themes: themeList, urgent: urgent, people: people,
+  return plain_({ home_id: homeId, name: h.name, residents: res.length, audited: nAud, pending: pending, themes: themeList, urgent: urgent, important: important, minor: minor, people: people,
     summary: homeSummary_(homeId),
     open_questions: items.filter(function (i) { return i.type === 'question' && !i.answer; }).length });
 }
@@ -1376,7 +1382,7 @@ function buildHomeSnapshot_(homeId) {
       fluid: s.fluid_drunk ? String(s.fluid_drunk).replace(/ in last 24h/, '') : '', fluid_colour: s.fluid_colour || '',
       fluid_pct: fl && fl.target ? Math.round(100 * fl.drunk / fl.target) : null,
       bowels: s.bowels || '', bowels_colour: s.bowels_colour || '', must: s.must || '', must_colour: s.must_colour || '',
-      changes: s.changes || '', summary_date: s.date ? fmtDate_(s.date, 'd MMM') : '' };
+      changes: plainChanges_(s.changes), summary_date: s.date ? fmtDate_(s.date, 'd MMM') : '' };
   }).sort(function (a, b) { return String(a.room).localeCompare(String(b.room), undefined, { numeric: true }); });
 
   var all = readTab_('Findings').filter(function (f) { return f.home_id === homeId; });
@@ -1409,6 +1415,34 @@ function buildHomeSnapshot_(homeId) {
   var last = trackers.filter(function (t) { return /PCS/.test(t.form); })[0], missed = null, planned = null;
   if (last) { try { var j = JSON.parse(last.json); missed = j.rows.reduce(function (n, r) { var m = String(r['Missed Must do']).match(/✗\s*(\d+)/); return n + (m ? +m[1] : 0); }, 0); } catch (e) {} }
 
+  // Extra sections for the branch page: yesterday's missed must-dos, recent incidents, the actions log and falls patterns.
+  var extras = { missed: [], incidents: [], log: {}, falls: { hours: [], places: [], total: 0 }, behaviour: [] };
+  try {
+    var mfa = missedFromAudit_(homeId, readTab_('Residents').filter(function (r) { return r.home_id === homeId && r.status === 'in residence'; })) || {};
+    inRes.forEach(function (r) { var m = mfa[r.resident_id] || []; if (m.length) extras.missed.push({ resident_id: r.resident_id, name: r.name, room: r.room, n: m.length, items: m.slice(0, 4).map(function (x) { return x.planned_action; }).join('; ') }); });
+    extras.missed.sort(function (a, b) { return b.n - a.n; });
+    var incs = readTab_('IncidentsAccidents').filter(function (i) { return i.home_id === homeId && i.date_time; });
+    extras.falls.times = incs.length > 0;
+    if (!incs.length) incs = readTab_('Registers').filter(function (r) { return r.home_id === homeId && r.type === 'Incident' && r.date; })   // until the incident table is filled, use the incident register (dates, no times)
+      .map(function (r) { return { resident_id: r.resident_id, type: r.title, date_time: r.date, details: r.detail, status: r.status, location: '' }; });
+    extras.incidents = incs.filter(function (i) { return daysSince_(ukDate_(i.date_time)) <= 7; })
+      .sort(function (a, b) { return new Date(ukDate_(b.date_time)) - new Date(ukDate_(a.date_time)); }).slice(0, 25)
+      .map(function (i) { return { resident_id: i.resident_id, name: names[i.resident_id] || '', type: i.type, when: fmtDate_(ukDate_(i.date_time), extras.falls.times ? 'EEE d MMM HH:mm' : 'EEE d MMM'), status: i.status || '', location: i.location || '' }; });
+    var bands = ['00–02', '02–04', '04–06', '06–08', '08–10', '10–12', '12–14', '14–16', '16–18', '18–20', '20–22', '22–24'], hrs = bands.map(function () { return 0; }), places = {};
+    incs.filter(function (i) { return /fall/i.test(String(i.type) + ' ' + String(i.details).slice(0, 80)) && daysSince_(ukDate_(i.date_time)) <= 90; }).forEach(function (i) {
+      var d = new Date(ukDate_(i.date_time)); if (isNaN(d)) return;
+      hrs[Math.floor(Number(Utilities.formatDate(d, 'Europe/London', 'H')) / 2)]++; extras.falls.total++;
+      var t = String(i.location || '') + ' ' + String(i.details || ''), pl = /bed ?room|own room|\bbed\b/i.test(t) ? 'Bedroom' : /bath|toilet|en.?suite|shower/i.test(t) ? 'Bathroom or toilet' : /lounge|sitting/i.test(t) ? 'Lounge' : /dining/i.test(t) ? 'Dining room' : /corridor|hall/i.test(t) ? 'Corridor' : /garden|outside|car park/i.test(t) ? 'Outside' : 'Not recorded';
+      places[pl] = (places[pl] || 0) + 1; });
+    extras.falls.hours = bands.map(function (b, i) { return { label: b, n: hrs[i] }; });
+    extras.falls.places = Object.keys(places).map(function (p) { return { label: p, n: places[p] }; }).sort(function (a, b) { return b.n - a.n; });
+    var m30 = all.filter(function (f) { return daysSince_(f.first_seen || f.created || f.status_on) <= 30 || (f.status !== 'open' && daysSince_(f.status_on) <= 30); });
+    extras.log = { raised: m30.length, completed: m30.filter(function (f) { return f.status !== 'open'; }).length, open: open.length,
+      verified: m30.filter(function (f) { return /Confirmed|Verified/.test(f.pcs_check || ''); }).length };
+    extras.behaviour = open.filter(function (f) { return f.kind === 'behaviour' || /challenging behaviour|aggress|assault|hit |punch/i.test(f.title); })
+      .map(function (f) { return { resident_id: f.resident_id, name: names[f.resident_id] || '', room: f.room, title: f.title }; });
+  } catch (e) { extras.error = String(e); }
+
   var k = {
     residents: inRes.length, in_hospital: residents.filter(function (r) { return r.status !== 'in residence'; }).length,
     urgent: open.filter(function (f) { return f.level === 'urgent'; }).length,
@@ -1434,7 +1468,7 @@ function buildHomeSnapshot_(homeId) {
   series = series.filter(function (p) { return p.date !== today; }).concat([{ date: today, urgent: k.urgent, action: k.action, watch: k.watch,
     fluid_pct: k.fluid_total ? Math.round(100 * k.fluid_met / k.fluid_total) : null, reviews_overdue: k.reviews_overdue, missed_mustdo: k.missed_mustdo }]);
 
-  return { home: { home_id: homeId, name: h.name, floors: String(h.floors || '').split(/,\s*/).filter(Boolean) },
+  return { extras: extras, home: { home_id: homeId, name: h.name, floors: String(h.floors || '').split(/,\s*/).filter(Boolean) },
     run: lastRun_(homeId), reviewed: all.length > 0 || readTab_('RunLog').some(function (r) { return r.home_id === homeId && /review/.test(r.step); }), kpi: k, series: series, findings: open, closed: closed, residents: residents, reviews: reviews,
     registers: registers, trackers: trackers, audits: audits, built: fmtDate_(new Date(), 'HH:mm') };
 }
@@ -1565,7 +1599,7 @@ function residentData_(r) {
   var history = hist.map(function (s) { var fl = fluidNums_(s.fluid_drunk);
     return { date: fmtDate_(s.date, 'EEE d MMM'), short: fmtDate_(s.date, 'd MMM'), assessments: s.assessments, care_plans: s.care_plans, medical: s.medical,
       fluid: s.fluid_drunk ? String(s.fluid_drunk).replace(/ in last 24h/, '') : '', drunk: fl ? fl.drunk : null, target: fl ? fl.target : null,
-      bowels: s.bowels, must: s.must, changes: s.changes }; });
+      bowels: s.bowels, must: s.must, changes: plainChanges_(s.changes) }; });
   var findings = byRes_('Findings', residentId)
     .sort(function (a, b) { return new Date(b.first_seen) - new Date(a.first_seen); }).slice(0, 40).map(findingOut_);
   var baselines = byRes_('Baselines', residentId)
@@ -2176,13 +2210,16 @@ function instructionsText_(p) {
     var aid = prop_('AUDIT_PROTOCOL_DOC_ID');
     var at = aid ? DocumentApp.openById(aid).getBody().getText() : AUDIT_GUIDE_;
     if (at.indexOf('PLACE NAMES') < 0) at += '\n\nPLACE NAMES: Many homes name their units, wings and corridors like streets or places (for example "Strawberry Lane" is a unit inside Dundoran). A place name in the notes is inside the home unless the record clearly says outside, off site or in the community. Never ask whether a named place is inside or outside the home.\n';
+    if (at.indexOf('CLINICAL PROFILE') < 0) at += '\n\nCLINICAL PROFILE: When the audit is saved, also save a short clinical profile for the resident, so the dashboard shows it on their page. POST {action:"upsert", tab:"Profiles", keys:["resident_id"], rows:[{resident_id, home_id, initials, room, diagnoses, medication, high_risk_meds, allergies, key_risks, normal_for_them, iddsi, nbm, fluid_target, repositioning, weight, capacity_dols, dnacpr, updated:(today, yyyy-mm-dd), source:"audit <audit_id>"}]}. Each field is one or two plain lines taken from the PCS record only (care plans, assessments, medication, documents). Leave a field empty when the record does not say. No names of people: initials only.';
+    if (at.indexOf('ADDED 4 DEC 2026 (from') < 0) at += AUDIT_ADDITIONS_4DEC_;
     return { text: at };
   }
   var id = prop_('DAILY_REVIEW_DOC_ID');
   var t = id ? DocumentApp.openById(id).getBody().getText() : DAILY_REVIEW_DEFAULT_;
   // rules added since the editable document was made (added once; Hadley's own edits are kept)
   if (t.indexOf('ADDED 29 NOV 2026') < 0) t += REVIEW_ADDITIONS_;
-  if (t.indexOf('ADDED 3 DEC 2026') < 0) t += REVIEW_ADDITIONS_3DEC_;
+  if (t.indexOf('ADDED 3 DEC 2026 (replaces') < 0) t += REVIEW_ADDITIONS_3DEC_;
+  if (t.indexOf('ADDED 4 DEC 2026 (from') < 0) t += REVIEW_ADDITIONS_4DEC_;
   return { text: t };
 }
 
@@ -2223,6 +2260,26 @@ var REVIEW_ADDITIONS_3DEC_ = '\n\nADDED 3 DEC 2026 (replaces the earlier limits 
   '  Do not ask about spelling, wording or history that no longer matters, and never repeat one already raised or in "settled".\n' +
   '- A branch with no record queries at all after a full review is unusual: check again before finishing that branch.\n' +
   '- PLACE NAMES: Many homes name their units, wings and corridors like streets or places (for example "Strawberry Lane" is a unit inside Dundoran). A place name in the notes is inside the home unless the record clearly says outside, off site or in the community. Never ask whether a named place is inside or outside the home.\n';
+
+var REVIEW_ADDITIONS_4DEC_ = '\n\nADDED 4 DEC 2026 (from the meeting with Hadley and the directors\' handover)\n' +
+  '- STANDING RULES FROM THE DIRECTORS: (1) A PCS entry carried forward from a previous entry is a PCS feature. Never call it copy and paste and never raise it as a fault. (2) A note that was voided or corrected because it was entered in error is not questioned when the corrected record makes sense. (3) A historic issue that was dealt with at the time (notified, followed up, closed) is left out. (4) Stay in scope and be fair: say what was done and when before what was missed, and phrase a concern as a question when the record may simply be incomplete.\n' +
+  '- RECORD QUERIES ARE ACTIONS NOW: staff no longer type answers. Each record query is an instruction to correct PCS. In "sources" name the exact place of each conflicting record so staff can go straight to it (which care plan, assessment, scanned document or care note, with its date). In "action" say what to correct in PCS, and any professional follow-up that is needed (for example: if the allergy is confirmed, contact the GP, stop the medicine only on written advice, and save the GP\'s reply in PCS as a scanned document).\n' +
+  '- MEDICATION: any conflict that involves a medicine, a dose, an allergy or how a medicine is given is urgent. Raise it as an urgent finding as well as a record query.\n' +
+  '- CHECKING WHAT STAFF MARKED DONE: items staff marked "Done – corrected in PCS" (or resolved) are in "settled" / "previous.answered". Look at the same records again tonight. If PCS now agrees, say so in one line ("Verified: ...") and, where an outside professional was involved (GP, pharmacy, SALT, tissue viability nurse), say whether their written reply is saved in PCS. If PCS still shows the conflict, raise it again as a finding titled "Marked done but PCS still shows ..." (action level, urgent for medicines), quoting both records.\n' +
+  '- TRAINING PROFILES: some homes hold practice profiles in PCS (the DoLS report shows them as Training, usually with no real room). They are not residents. Skip them and never raise findings about them.\n' +
+  '- PERSONAL CARE: no shower, bath or full body wash recorded for 4 days is an action finding; 7 days is urgent. A recorded refusal with the offer documented counts as offered: say that rather than calling it missed.\n' +
+  '- FALLS: for every fall give the time and the place in the evidence, in this form: "Fall time: 14:30. Location: bedroom" (bedroom, bathroom, lounge, dining room, corridor, outside, other, or not recorded). Use kind "fall".\n' +
+  '- CHALLENGING BEHAVIOUR: verbal or physical aggression towards staff or other residents is recorded as its own finding with kind "behaviour" and a title starting "Challenging behaviour (verbal)" or "Challenging behaviour (physical)".\n' +
+  '- WOUND PHOTOS: for a new wound photo check that there is a wound record, that it is graded, that a tissue viability referral is recorded for a pressure injury, and that a safeguarding referral or CQC notification is recorded where one is needed. Raise what is missing.\n' +
+  '- FLUIDS: the PCS tile is "in the last 24 hours" at the time of reading. Say "in the 24 hours to the reading" and do not describe it as a calendar day.\n';
+
+var AUDIT_ADDITIONS_4DEC_ = '\n\nADDED 4 DEC 2026 (from the meeting with Hadley and the directors\' handover)\n' +
+  '- ONE FULL AUDIT, NOT TWO STAGES: do the whole audit in one go and report everything, grouped as Urgent, Important and Minor. Do not hold findings back for a second stage and do not wait for staff to answer. Record queries are still raised, as actions (see below).\n' +
+  '- STANDING RULES FROM THE DIRECTORS: (1) A PCS entry carried forward from a previous entry is a PCS feature. Never call it copy and paste and never raise it as a fault. (2) A note that was voided or corrected because it was entered in error is not questioned when the corrected record makes sense. (3) A historic issue that was dealt with at the time (notified, followed up, closed) is left out. (4) Stay in scope and be fair: say what was done and when before what was missed, and phrase a concern as a question when the record may simply be incomplete.\n' +
+  '- RECORD QUERIES ARE ACTIONS NOW: staff no longer type answers. Each record query is an instruction to correct PCS. In "sources" name the exact place of each conflicting record so staff can go straight to it (which care plan, assessment, scanned document or care note, with its date). In "action" say what to correct in PCS, and any professional follow-up that is needed (for example: if the allergy is confirmed, contact the GP, stop the medicine only on written advice, and save the GP\'s reply in PCS as a scanned document).\n' +
+  '- MEDICATION: any conflict that involves a medicine, a dose, an allergy or how a medicine is given is urgent. Raise it as an urgent finding as well as a record query.\n' +
+  '- CHECKING WHAT STAFF MARKED DONE: items staff marked "Done – corrected in PCS" (or resolved) are in "settled" / "previous.answered". Look at the same records again tonight. If PCS now agrees, say so in one line ("Verified: ...") and, where an outside professional was involved (GP, pharmacy, SALT, tissue viability nurse), say whether their written reply is saved in PCS. If PCS still shows the conflict, raise it again as a finding titled "Marked done but PCS still shows ..." (action level, urgent for medicines), quoting both records.\n' +
+  '- TRAINING PROFILES: some homes hold practice profiles in PCS (the DoLS report shows them as Training, usually with no real room). They are not residents. Skip them and never raise findings about them.\n';
 
 /**
  * What the nightly Claude review downloads: everything for one home in one call, plus the analysis script.
@@ -2485,7 +2542,7 @@ function summaryRow_(homeId, residentId, date, s) {
 function bigStatus_(t) {
   if (!t || !t.colour) return '';
   var items = (t.items || []).filter(function (x) { return /up to date|overdue|due|missing|obs|not|review|needed|required/i.test(x); });
-  return t.colour + (items.length ? ' – ' + items.join('; ') : '');
+  return t.colour + (items.length ? ' – ' + items.map(function (x) { return String(x).replace(/(\d)([A-Za-z])/g, '$1 $2'); }).join('; ') : '');
 }
 
 function summaryChanges_(prev, row) {
@@ -2500,6 +2557,36 @@ function summaryChanges_(prev, row) {
   Object.keys(nh).forEach(function (k) { if (!ph[k]) ch.push('new summary section: ' + k); });
   Object.keys(ph).forEach(function (k) { if (!nh[k]) ch.push('section removed: ' + k); });
   return ch.join('\n');
+}
+
+
+// Turns the stored change log into plain sentences for the dashboard (the stored text keeps the raw detail).
+function plainChanges_(text) {
+  var label = { assessments: 'Assessments', care_plans: 'Care plans', medical: 'Medical', must: 'MUST (nutrition risk)', fluid_colour: 'Fluid', bowels_colour: 'Bowels', must_colour: 'MUST' };
+  var tidy = function (v) { return String(v).replace(/(\d)([A-Za-z])/g, '$1 $2').replace(/\s+/g, ' ').trim(); };
+  var out = [], upd = [], add = [], gone = [], mustSeen = false;
+  String(text || '').split('\n').forEach(function (line) {
+    var m = line.match(/^(\w+): "(.*)" → "(.*)"$/), x;
+    if (m) {
+      var a = tidy(m[2]), b = tidy(m[3]);
+      if (a === b) return;
+      if (m[1] === 'must') mustSeen = true;
+      if (m[1] === 'must_colour' && mustSeen) return;
+      if (/_colour$/.test(m[1])) { out.push(label[m[1]] + ' turned ' + (b === '–' ? 'clear' : b) + (a === '–' ? '' : ' (was ' + a + ')')); return; }
+      var pa = a.match(/^(\w+) – (.*)$/), pb = b.match(/^(\w+) – (.*)$/);
+      if (pa && pb) {
+        if (pa[2] === pb[2]) out.push(label[m[1]] + ' turned ' + pb[1] + ' (was ' + pa[1] + ')');
+        else out.push(label[m[1]] + ': now ' + pb[2] + (pa[1] !== pb[1] ? ' (' + pb[1] + ')' : '') + '. Before: ' + pa[2]);
+      } else out.push((label[m[1]] || m[1]) + ': now ' + b + (a === '–' ? '' : '. Before: ' + a));
+    } else if ((x = line.match(/^summary text changed: (.*)$/))) upd.push(x[1]);
+    else if ((x = line.match(/^new summary section: (.*)$/))) add.push(x[1]);
+    else if ((x = line.match(/^section removed: (.*)$/))) gone.push(x[1]);
+    else if (line.trim()) out.push(line.trim());
+  });
+  if (upd.length) out.push('Updated in PCS: ' + upd.join(', '));
+  if (add.length) out.push('Added in PCS: ' + add.join(', '));
+  if (gone.length) out.push('Removed in PCS: ' + gone.join(', '));
+  return out.join('\n');
 }
 
 
@@ -2692,17 +2779,20 @@ function dailyCheckRows_(homeId, form) {
   }
   var missed = {}, overdue = {}, inc = {};
   readTab_('MissedTasks').forEach(function (m) { if (m.home_id === homeId && recent(m.date, 1.5)) (missed[m.resident_id] = missed[m.resident_id] || []).push(m); });
+  var fromAudit = missedFromAudit_(homeId, res);   // yesterday's must-do tasks with no care note, from the PCS care note audit report
+  if (fromAudit) missed = fromAudit;
   readTab_('OverdueItems').forEach(function (o) { if (o.home_id === homeId && recent(o.last_seen, 2)) (overdue[o.resident_id] = overdue[o.resident_id] || []).push(o); });
   readTab_('IncidentsAccidents').forEach(function (i) { if (i.home_id === homeId && (recent(i.date_time, 1.5) || recent(i.first_seen, 1.5))) (inc[i.resident_id] = inc[i.resident_id] || []).push(i); });
+  var anyFluid = res.some(function (r) { return fluidNums_((latest[r.resident_id] || {}).fluid_drunk); });   // some branches do not use fluid targets in PCS
   return res.map(function (r) {
     var s = latest[r.resident_id] || {}, f = fluidNums_(s.fluid_drunk), m = missed[r.resident_id] || [];
     var turns = m.filter(function (x) { return /reposition|turn/i.test(x.planned_action); });
     var other = m.filter(function (x) { return !/reposition|turn/i.test(x.planned_action); });
     var p = prof[r.resident_id] || {};
     return { 'Resident': r.initials, 'Room number': r.room,
-      'Fluid target met': f ? (f.drunk >= f.target ? 'Yes (' + f.drunk + '/' + f.target + ' ml)' : 'No (' + f.drunk + '/' + f.target + ' ml)') : 'Not recorded',
+      'Fluid target met': f ? (f.drunk >= f.target ? 'Yes (' + f.drunk + '/' + f.target + ' ml)' : 'No (' + f.drunk + '/' + f.target + ' ml)') : (anyFluid ? 'Not recorded' : 'No fluid target set in PCS'),
       'Fluids offered': s.fluid_offered || '–',
-      'Missed Must do': other.length ? '✗ ' + other.length + ': ' + other.slice(0, 3).map(function (x) { return x.planned_action; }).join('; ') : '✓ None',
+      'Missed Must do': other.length ? '✗ ' + other.length + ': ' + other.slice(0, 3).map(function (x) { return x.planned_action; }).join('; ') + (other.length > 3 ? '; and ' + (other.length - 3) + ' more' : '') : (fromAudit ? '✓ None' : 'Not read'),
       'Reposition': turns.length ? '✗ ' + turns.length + ' missed' : (p.repositioning ? '✓' : 'N/A'),
       'Outstanding items': (overdue[r.resident_id] || []).map(function (o) { return o.item; }).slice(0, 3).join('; ') || 'None',
       'Accidents/incidents': (inc[r.resident_id] || []).map(function (i) { return i.type + (i.status ? ' (' + i.status + ')' : ''); }).join('; ') || 'None' };
@@ -2745,6 +2835,52 @@ function dailyChecksDue_(budgetMs) {
     if (!run || fmtDate_(new Date(run.finished), 'dd/MM/yyyy') !== today) return;
     try { buildDailyChecks_(h.home_id); } catch (e) { Logger.log('daily checks ' + h.name + ': ' + e); }
   });
+}
+
+
+// Must-do tasks planned for yesterday that have no care note, read from the latest copy of the PCS "care note audit" report.
+// Returns { resident_id: [{ planned_action, date }] }, or null when there is no recent report for the branch.
+function missedFromAudit_(homeId, res) {
+  var snap = readTab_('Snapshots').filter(function (r) { return r.resident_id === homeId && r.kind === 'report:CareNoteAudit'; })
+    .sort(function (a, b) { return new Date(b.date) - new Date(a.date); })[0];
+  if (!snap || Date.now() - new Date(snap.date).getTime() > 2 * 864e5) return null;
+  var text; try { text = DriveApp.getFileById(snap.drive_file).getBlob().getDataAsString(); } catch (e) { return null; }
+  if (!/planned actions/i.test(text)) return null;
+  var norm = function (s) { return String(s).toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' '); };
+  var byName = {}; (res || []).forEach(function (r) { byName[norm(r.name)] = r.resident_id; });
+  var L = text.split('\n').map(function (x) { return x.trim(); }).filter(Boolean), out = {}, cur = null, day = '';
+  (res || []).forEach(function (r) { out[r.resident_id] = []; });
+  for (var i = 0; i < L.length; i++) {
+    if (L[i + 2] === 'Worker' && /^[A-Z][a-z]+day \d+ [A-Za-z]+ \d{4}$/.test(L[i + 1] || '')) { cur = byName[norm(L[i])] || null; day = L[i + 1]; i += 5; continue; }
+    if (L[i] === 'No care note' && cur && /^\d\d:\d\d$/.test(L[i - 3] || '')) {
+      (out[cur] = out[cur] || []).push({ planned_action: L[i - 5] + ' (' + L[i - 3] + ')', date: day });
+    }
+  }
+  return out;
+}
+
+// Run from the editor: refill today's daily checks for every branch from the latest data (replaces the rows, keeps the same form).
+function rebuildDailyChecksToday() {
+  var date = fmtDate_(new Date(), 'dd/MM/yyyy'), n = 0;
+  var rows = readTab_('TrackerForms').filter(function (t) { return String(t.form_id).indexOf(date) > 0 && t.form === 'LIVE DATA – PCS'; });
+  var sh = SpreadsheetApp.openById(prop_('SHEET_ID')).getSheetByName('TrackerForms'), ids = rows.map(function (r) { return r.form_id; });
+  var vals = sh.getDataRange().getValues(), col = vals[0].indexOf('form_id');
+  for (var i = vals.length - 1; i > 0; i--) if (ids.indexOf(vals[i][col]) >= 0) { sh.deleteRow(i + 1); n++; }
+  SpreadsheetApp.flush(); delete MEMO_['t_TrackerForms'];
+  readTab_('Homes').filter(function (h) { return h.home_id && String(h.active).toUpperCase() === 'TRUE'; }).forEach(function (h) {
+    try { buildDailyChecks_(h.home_id); } catch (e) { Logger.log(h.name + ': ' + e); }
+  });
+  return n + ' forms rebuilt';
+}
+
+// Run from the editor: if a form was filled twice for the same branch and day, keep the newest and remove the rest.
+function dedupeTrackerForms() {
+  var sh = SpreadsheetApp.openById(prop_('SHEET_ID')).getSheetByName('TrackerForms');
+  var vals = sh.getDataRange().getValues(), col = vals[0].indexOf('form_id'), seen = {}, n = 0;
+  for (var i = vals.length - 1; i > 0; i--) { var k = String(vals[i][col]); if (seen[k]) { sh.deleteRow(i + 1); n++; } else seen[k] = 1; }
+  SpreadsheetApp.flush(); delete MEMO_['t_TrackerForms'];
+  readTab_('Homes').forEach(function (h) { if (h.home_id) try { bumpVer_(h.home_id); } catch (e) {} });
+  return n + ' duplicate forms removed';
 }
 
 /**
@@ -3826,8 +3962,15 @@ function bOverview(d){
   var q=d.questions||{}, qr=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
   if (qr.length) h+='<h2>Record queries <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+'</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
     return '<a onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><span>'+esc(r.name)+' <span class="sub">Room '+esc(r.room)+'</span></span><span class="pip">'+q[r.resident_id]+'</span></a>'; }).join('')+(qr.length>6?'<a onclick="nav(\'#/branch/'+id+'/questions\')" class="sub">All '+qr.length+' ›</a>':'')+'</div>';
+  var x=d.extras||{}, bars=function(list){ var mx=Math.max.apply(null,list.map(function(i){return i.n;}).concat([1])); return '<div class="nightbars">'+list.map(function(i){ return '<div class="nb"><span class="nbl">'+esc(i.label)+'</span><span class="nbt"><i style="width:'+Math.round(100*i.n/mx)+'%"></i></span><b>'+i.n+'</b></div>'; }).join('')+'</div>'; };
+  var rl=function(r){ return r.resident_id?' class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"':''; };
+  h+='<h2>Missed must-dos <span class="sub" style="font-weight:400">yesterday, from the PCS care note audit</span></h2>'+((x.missed||[]).length?'<table>'+x.missed.map(function(r){ return '<tr'+rl(r)+'><td class="nw"><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td class="nw">'+r.n+' missed</td><td>'+esc(r.items)+'</td></tr>'; }).join('')+'</table>':'<div class="card sub">No must-do task was left without a care note yesterday.</div>');
+  h+='<h2>Incidents and accidents <span class="sub" style="font-weight:400">last 7 days</span></h2>'+((x.incidents||[]).length?'<table>'+x.incidents.map(function(r){ return '<tr'+rl(r)+'><td class="nw">'+esc(r.when)+'</td><td><b style="font-weight:500">'+esc(r.name||'Whole home')+'</b></td><td>'+esc(r.type)+(r.location?'<div class="sub">'+esc(r.location)+'</div>':'')+'</td><td>'+esc(r.status)+'</td></tr>'; }).join('')+'</table>':'<div class="card sub">None recorded in PCS in the last 7 days.</div>');
+  if ((x.behaviour||[]).length) h+='<h2>Challenging behaviour <span class="sub" style="font-weight:400">open alerts</span></h2><table>'+x.behaviour.map(function(r){ return '<tr'+rl(r)+'><td class="nw"><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.title)+'</td></tr>'; }).join('')+'</table>';
+  if (x.falls&&x.falls.total) h+='<h2>Falls <span class="sub" style="font-weight:400">'+x.falls.total+' in the last 90 days</span></h2><div class="card">'+(x.falls.times?'<div class="sub" style="margin-bottom:8px">By time of day</div>'+bars(x.falls.hours):'<div class="sub">Times of day will show once incident times are read from PCS.</div>')+'<div class="sub" style="margin:14px 0 8px">By place</div>'+bars(x.falls.places)+'</div>';
+  if (x.log&&x.log.raised!==undefined) h+='<h2>Actions log <span class="sub" style="font-weight:400">last 30 days</span></h2><div class="card">'+x.log.raised+' alerts raised. '+x.log.completed+' completed by staff'+(x.log.verified?', of which '+x.log.verified+' confirmed in PCS at a later check':'')+'. '+x.log.open+' open now. <a onclick="nav(\'#/branch/'+id+'/alerts/closed\')">See what was completed</a></div>';
   var ch=[];
-  if (ch.length) h+='<h2>Changes since last PCS sync</h2><table>'+ch.slice(0,15).map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.changes)+'</td></tr>'; }).join('')+'</table>';
+  if (ch.length) h+='<h2>Changes since last PCS sync</h2><table>'+ch.slice(0,15).map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.changes).replace(/\n/g,'<br>')+'</td></tr>'; }).join('')+'</table>';
   return h;
 }
 function bAlerts(d, sub){
@@ -4069,10 +4212,10 @@ function drawResident(id, tab, d){
     } else if (tab==='trends'){
       h+='<h2 style="margin-top:0">Fluid intake by day</h2><div class="card">'+fluidChart(d.history, cw('full'))+'</div>';
       h+='<h2>Summary history</h2>'+(d.history.length?'<table><tr><th>Night</th><th>Assessments</th><th>Care plans</th><th class="hide-sm">Fluid</th><th class="hide-sm">Bowels</th><th class="hide-sm">MUST</th><th>What changed</th></tr>'+d.history.slice().reverse().map(function(s){
-        return '<tr><td class="nw">'+esc(s.date)+'</td><td>'+stateText(s.assessments)+'</td><td>'+stateText(s.care_plans)+'</td><td class="hide-sm nw">'+esc(s.fluid)+'</td><td class="hide-sm">'+esc(s.bowels)+'</td><td class="hide-sm nw">'+esc(s.must)+'</td><td>'+esc(s.changes)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No history yet.</p>');
+        return '<tr><td class="nw">'+esc(s.date)+'</td><td>'+stateText(s.assessments)+'</td><td>'+stateText(s.care_plans)+'</td><td class="hide-sm nw">'+esc(s.fluid)+'</td><td class="hide-sm">'+esc(s.bowels)+'</td><td class="hide-sm nw">'+esc(s.must)+'</td><td>'+(esc(s.changes).replace(/\n/g,'<br>')||'No change')+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No history yet.</p>');
     } else if (tab==='profile'){
       var p=d.profile||{}, rows=[['Diagnoses','diagnoses'],['Key risks','key_risks'],['Baseline','normal_for_them'],['Diet (IDDSI)','iddsi'],['Fluid target','fluid_target'],['Repositioning','repositioning'],['Capacity / DoLS','capacity_dols'],['DNACPR','dnacpr']].filter(function(x){return p[x[1]];});
-      h+=rows.length?'<table>'+rows.map(function(x){ return '<tr><th style="width:200px">'+x[0]+'</th><td>'+esc(p[x[1]])+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Populated after the first full review.</p>';
+      h+=rows.length?'<table>'+rows.map(function(x){ return '<tr><th style="width:200px">'+x[0]+'</th><td>'+esc(p[x[1]])+'</td></tr>'; }).join('')+'</table>':'<p class="empty">The clinical profile is a short summary of this resident (diagnoses, key risks, diet, fluid target, repositioning, capacity, DNACPR). It is filled in when the resident has a full audit. Choose Audit next at the top of this page to bring theirs forward.</p>';
       h+='<h2>Baselines set by managers</h2>'+(d.baselines.length?'<table>'+d.baselines.map(function(b){ return '<tr><td>'+esc(b.what)+'</td><td class="sub nw">'+esc(b.set_by)+' · '+esc(b.set_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">None yet.</p>');
       h+='<p class="sub">'+d.documents+' scanned documents copied from PCS.</p>';
     } else {
@@ -4091,9 +4234,9 @@ function questionsHtml(qs, id, homeId){
     '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Answer">'+esc(q.answer||'')+'</textarea>'+(q.answer?'':'<label class="tick noprint"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Resolved (records corrected)</label>')+(q.answered_by?'<div class="sub">Completed by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
   if (!qs.length) return '<p class="empty">No record queries.</p>';
   var n=0; card=function(q){ return ckQ(q, ++n); };
-  var h='<div class="sub" style="margin-bottom:10px">Two or more records disagree. Record what is correct now and update PCS to match.</div>';
-  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save</button><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All record queries complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
-  if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'<div class="actions noprint"><button onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save changes</button></div></details>';
+  var h='<div class="sub" style="margin-bottom:10px">Two or more records in PCS disagree. Correct PCS so they agree, then press Done. The next review checks PCS again, and anything still wrong comes back.</div>';
+  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All record queries complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
+  if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'</details>';
   return h;
 }
 function submitResidentAnswers(id, homeId){
@@ -4164,7 +4307,10 @@ function homeAuditView(id){
     h+='<div class="dl noprint"><button class="primary" onclick="wordFromPage()">Download Word file</button><button onclick="print()">Print</button>'+(d.audited<d.residents?'<button onclick="auditHome(\''+id+'\')">Audit the rest</button>':'')+'</div>';
     if (!d.audited) { h+='<div class="card" style="margin-top:16px">No finished audits yet for this location. '+(d.pending?d.pending+' are on the audit list and appear here as each one is completed.':'Choose Audit the rest to add them to the list.')+'</div></div>'; $('app').innerHTML=h; if(d.pending){ clearTimeout(window.__AUP); window.__AUP=setTimeout(function(){ if(location.hash==='#/audits/'+id) homeAuditView(id); }, window.__DEMO_TOKEN?3000:60000);} return; }
     var tu=d.urgent.length, top=d.themes.slice(0,3).map(function(t){ return (THEMES[t.theme]||t.theme).toLowerCase(); });
-    h+='<h2>Summary</h2><div class="card">Across '+d.audited+' audited residents there are <b>'+tu+' urgent actions</b> and '+d.open_questions+' open record queries. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
+    var done=d.people.filter(function(p){ return p.audit_id; }), imp=d.important||[], mnr=d.minor||[];
+    var ftab=function(title, list){ return list.length?'<h2>'+title+' ('+list.length+')</h2><table><tr><th>Resident</th><th>Finding</th><th>Action</th><th class="hide-sm">Owner</th><th class="hide-sm">Status</th></tr>'+list.map(function(u){
+      return '<tr class="click" onclick="nav(\'#/audit/'+u.audit_id+'\')"><td class="nw">Room '+esc(u.room)+'<div class="sub">'+esc(u.name)+'</div></td><td>'+esc(u.text)+'</td><td>'+esc(u.action||'')+'</td><td class="hide-sm">'+esc(u.owner||'')+'</td><td class="hide-sm">'+esc(u.status)+'</td></tr>'; }).join('')+'</table>':''; };
+    h+='<h2>Summary</h2><div class="card">This report covers the '+d.audited+' resident'+(d.audited==1?'':'s')+' audited so far: '+done.map(function(p){ return esc(p.name)+' (room '+esc(p.room)+')'; }).join(', ')+'.<br><br>Across them there are <b>'+tu+' urgent actions</b>, '+imp.length+' important findings, '+mnr.length+' minor findings and '+d.open_questions+' open record queries. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
     if (d.themes.length) h+='<h2>Recurring themes</h2><div class="sub" style="margin-bottom:8px">Protocol theme codes by number of residents affected.</div><table><tr><th>Theme</th><th>Residents</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th></tr>'+d.themes.map(function(t){
       return '<tr><td><b style="font-weight:500">'+esc(THEMES[t.theme]||t.theme)+'</b>'+(t.systemic?' '+badge('action','Systemic'):'')+'<div class="theme">'+esc(t.theme)+'</div></td><td><b style="font-weight:500">'+t.residents+'</b> of '+d.audited+'</td><td>'+(t.urgent||'–')+'</td><td>'+(t.important||'–')+'</td><td class="hide-sm">'+(t.minor||'–')+'</td></tr>'; }).join('')+'</table>';
     if (d.summary && (d.summary.root_causes.length||d.summary.actions.length)){
@@ -4172,7 +4318,8 @@ function homeAuditView(id){
       if (d.summary.actions.length) h+='<h2>Home-wide actions</h2><table><tr><th>Action</th><th>Owner</th><th>By</th></tr>'+d.summary.actions.map(function(x){ return '<tr><td>'+esc(x.action)+'</td><td>'+esc(x.owner||'')+'</td><td class="nw">'+esc(x.by||'')+'</td></tr>'; }).join('')+'</table>'; }
     if (tu) h+='<h2>Urgent actions across the home ('+tu+')</h2><table><tr><th>Resident</th><th>Finding</th><th>Action</th><th class="hide-sm">Owner</th><th class="hide-sm">Status</th></tr>'+d.urgent.map(function(u){
       return '<tr class="click" onclick="nav(\'#/audit/'+u.audit_id+'\')"><td class="nw">Room '+esc(u.room)+'<div class="sub">'+esc(u.name)+'</div></td><td>'+esc(u.text)+'</td><td>'+esc(u.action||'')+'</td><td class="hide-sm">'+esc(u.owner||'')+'</td><td class="hide-sm">'+esc(u.status)+'</td></tr>'; }).join('')+'</table>';
-    h+='<h2>Residents</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Record queries open</th></tr>'+d.people.map(function(p){
+    h+=ftab('Important findings', imp)+ftab('Minor findings', mnr);
+    h+='<h2>Residents audited</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Record queries open</th></tr>'+done.map(function(p){
       return '<tr class="'+(p.audit_id?'click':'')+'"'+(p.audit_id?' onclick="nav(\'#/audit/'+p.audit_id+'\')"':'')+'><td><b style="font-weight:500">'+esc(p.name)+'</b><div class="sub">Room '+esc(p.room)+'</div></td><td>'+(p.date||'<span class="sub">Not audited</span>')+'</td><td>'+(p.audit_id?p.urgent:'')+'</td><td>'+(p.audit_id?p.important:'')+'</td><td class="hide-sm">'+(p.audit_id?p.minor:'')+'</td><td class="hide-sm">'+(p.audit_id?p.questions:'')+'</td></tr>'; }).join('')+'</table></div>';
     $('app').innerHTML=h;
   }).catch(fail);
@@ -4291,11 +4438,17 @@ function ckItem(i, when, extra){ var d=isDone(i);
     '<div class="ckm">'+[i.owner, i.due||when].filter(Boolean).map(esc).join(' · ')+((i.action||i.evidence)?' · <span class="more">details</span>':'')+'</div>'+
     '<div class="ckd">'+(i.action?'<div><b style="font-weight:500">What to do:</b> '+esc(i.action)+'</div>':'')+(i.evidence?'<div class="sub" style="margin-top:4px">'+esc(i.evidence)+'</div>':'')+'</div></div></div>'; }
 // One clarification, survey style: the question, a short answer box, and a tick for "already corrected in PCS".
-function ckQ(q, n){ var ans=String(q.answer||'').trim(), why=q.evidence||'';
-  return '<div class="cq'+(ans?' done':'')+'"><div class="cqn">'+(ans?'✓':n)+'</div><div style="flex:1;min-width:0"><div class="ckt">'+esc(q.text)+'</div>'+
-    '<div class="ckm">'+esc([q.owner, q.needed||q.action?'evidence: '+(q.needed||q.action):''].filter(Boolean).join(' · '))+(why?' · <span class="more" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">why we ask</span><span class="why" hidden>The records say: '+esc(why)+'</span>':'')+'</div>'+
-    '<textarea class="qa" rows="1" data-id="'+esc(q.item_id)+'" placeholder="Type the answer">'+esc(ans)+'</textarea>'+
-    (ans?'<div class="ckm">'+esc(q.answered_by||'')+(q.answered_on?' · '+esc(q.answered_on):'')+'</div>':'<label class="tick"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Already corrected in PCS</label>')+'</div></div>'; }
+function ckQ(q, n){ var ans=String(q.answer||'').trim(), why=q.evidence||'', med=/medic|allerg|drug|prescri|eMAR|dose/i.test((q.area||'')+' '+q.text);
+  var todo=q.action||q.needed||'';
+  return '<div class="cq'+(ans?' done':'')+'" id="cq_'+esc(q.item_id)+'"><div class="cqn">'+(ans?'✓':n)+'</div><div style="flex:1;min-width:0">'+(med&&!ans?'<div class="ckm" style="color:#b3261e;font-weight:500">Medication: act today</div>':'')+'<div class="ckt">'+esc(q.text)+'</div>'+
+    (why?'<div class="ckm" style="margin-top:6px"><b style="font-weight:500">Where the records disagree:</b> '+esc(why)+'</div>':'')+
+    '<div class="ckm" style="margin-top:6px"><b style="font-weight:500">What to do:</b> '+esc(todo?todo.replace(/\.\s*$/,'')+'. ':'')+'Correct the record in PCS so every place says the same thing.'+(med?' If a medicine or allergy is affected, contact the GP or pharmacy and save their reply in PCS.':'')+(q.owner?' Responsible: '+esc(q.owner)+'.':'')+'</div>'+
+    (ans?'<div class="ckm" style="margin-top:6px">'+esc(ans)+(q.answered_by?' · '+esc(q.answered_by):'')+(q.answered_on?' · '+esc(q.answered_on):'')+'</div>'
+        :'<div class="noprint" style="margin-top:10px"><button class="primary" style="padding:6px 16px" onclick="doneQuery(\''+esc(q.item_id)+'\',this)">Done</button> <span class="sub">Press when PCS has been corrected. The next review checks PCS and brings it back if it is still wrong.</span></div>')+'</div></div>'; }
+function doneQuery(id, btn){ btn.disabled=true;
+  call('saveAuditAnswer', id, 'Done – corrected in PCS', 'done – check PCS').then(function(){ Object.keys(BR).forEach(function(k){BR[k].t=0;});
+    var c=$('cq_'+id); if(c){ c.classList.add('done'); c.querySelector('.cqn').textContent='✓'; btn.parentNode.innerHTML='<span class="sub">Marked done. PCS will be checked at the next review.</span>'; } updProg(); toast('Marked done');
+  }).catch(function(e){ btn.disabled=false; toast(e.message); }); }
 function auditChecklist(a){
   var T=function(t){ return a.items.filter(function(i){ return i.type===t; }); };
   var urgent=T('urgent'), important=T('important'), minor=T('minor'), mca=T('mca'), qs=T('question'), plan=T('plan'), outs=T('outstanding'), corr=T('corrected'), pos=T('positive'), files=T('file');
@@ -4309,7 +4462,7 @@ function auditChecklist(a){
   var main=stage2?[].concat(urgent,outs,plan,important,mca,minor):urgent, all=main.length+qs.length, done=main.filter(isDone).length+(qs.length-openQ.length);
   h+='<div id="prog" class="progw" data-act="'+(stage2?'actions':'urgent actions')+'"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+progText(main.filter(isDone).length, main.length, qs.length-openQ.length, qs.length, stage2?'actions':'urgent actions')+'</span></div>';
   h+='<div class="sub howau noprint">'+(stage2?'This is the follow-up audit: it checks whether PCS now matches the answers staff gave. Tick each action as it is put right.'
-    :'How this works: the system read '+esc(firstName)+'\'s whole care record in PCS. Fix anything under "Do today" and tick it off, then answer the questions only staff can answer. Once every question is answered, a follow-up audit runs overnight and writes the final report.')+'</div>';
+    :'How this works: the system read '+esc(firstName)+'\'s whole care record in PCS. Fix anything under "Do today" and tick it off. Where records disagree, correct PCS and press Done. The next review checks PCS again and brings back anything still wrong.')+'</div>';
   if (a.summary){ var s=String(a.summary), mm=s.match(/^[\s\S]{60,320}?[a-z0-9\)%][.!?](?=\s)/); var lead=mm?mm[0]:s.slice(0,240)+(s.length>240?'…':'');
     h+='<div class="card lead">'+esc(lead)+(s.length>lead.length||pos.length?'<details class="more2"><summary>Read more</summary><p>'+esc(s)+'</p>'+(pos.length?'<b style="font-weight:500">Done well</b><ul>'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul>':'')+'</details>':'')+'</div>'; }
   var n=0, step=function(title, sub){ n++; return '<div class="stephd"><b>'+n+'</b><div>'+title+(sub?'<div class="sub" style="font-weight:400;font-size:13px">'+sub+'</div>':'')+'</div></div>'; };
@@ -4318,14 +4471,14 @@ function auditChecklist(a){
   if (stage2 && outs.length) h+=step('Still to put right', 'From the first audit.')+list(outs);
   if (stage2 && plan.length) h+=step('Action plan', 'In this order.')+list(plan);
   if (qs.length){
-    h+=step('Record queries', openQ.length?'Two or more records disagree. Record what is correct now and update PCS to match.':'All answered.');
+    h+=step('Record queries', openQ.length?'Two or more records in PCS disagree. Correct PCS so they agree, then press Done. The next review checks PCS again, and anything still wrong comes back.':'All marked done.');
     var k=0; h+=qs.map(function(q){ return ckQ(q, ++k); }).join('');
-    h+='<div class="actions noprint qbar"><button class="primary" onclick="saveClar(\''+a.audit_id+'\',\''+a.resident_id+'\')">Save answers</button><span class="sub">'+(openQ.length?openQ.length+' to answer':'You can still edit answers.')+'</span></div>';
+    h+='<div class="actions noprint qbar"><span class="sub">'+(openQ.length?openQ.length+' record '+(openQ.length===1?'query':'queries')+' to correct in PCS':'All record queries marked done.')+'</span></div>';
   }
   if (!stage2){
-    h+=step('Full audit', a.next ? '' : (openQ.length ? 'Runs overnight once every question is answered (or after 7 days).' : 'Scheduled for the overnight run.'));
+    h+=step('Full audit', a.next ? '' : (openQ.length ? 'Runs overnight once the record queries are marked done (or after 7 days).' : 'Scheduled for the overnight run.'));
     h+='<div class="card">'+(a.next ? esc(a.next.stage||'Full audit')+': '+(/requested|in progress/.test(a.next.status)?'scheduled for tonight.':'<a onclick="nav(\'#/audit/'+a.next.audit_id+'\')">ready – open it</a>') :
-      (openQ.length ? openQ.length+' question'+(openQ.length===1?'':'s')+' still to answer. <a onclick="askStage2(\''+a.audit_id+'\')">Run it now anyway</a>' : 'Scheduled for tonight.'))+'</div>';
+      (openQ.length ? openQ.length+' record '+(openQ.length===1?'query':'queries')+' still to correct. <a onclick="askStage2(\''+a.audit_id+'\')">Run it now anyway</a>' : 'Scheduled for tonight.'))+'</div>';
   }
   var rest=[].concat(important, mca, minor);
   if (rest.length){ var openRest=rest.filter(function(i){ return !isDone(i); }).length;
@@ -4336,7 +4489,7 @@ function auditChecklist(a){
 }
 // "1 of 2 questions answered · 0 of 3 urgent actions done": says what the numbers count, not just "0 of 5 done".
 function progText(ad, at, qd, qt, label){ var p=[];
-  if (qt) p.push(qd+' of '+qt+' question'+(qt==1?'':'s')+' answered');
+  if (qt) p.push(qd+' of '+qt+' record '+(qt==1?'query':'queries')+' corrected');
   if (at) p.push(ad+' of '+at+' '+(at==1?label.replace(/s$/,''):label)+' done');
   return p.length ? p.join(' · ') : 'Nothing for staff to do'; }
 function updProg(){ var p=$('prog'); if(!p) return;
