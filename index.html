@@ -914,9 +914,9 @@ function questionsHtml(qs, id, homeId){
     '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Answer">'+esc(q.answer||'')+'</textarea>'+(q.answer?'':'<label class="tick noprint"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Resolved (records corrected)</label>')+(q.answered_by?'<div class="sub">Completed by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
   if (!qs.length) return '<p class="empty">No record queries.</p>';
   var n=0; card=function(q){ return ckQ(q, ++n); };
-  var h='<div class="sub" style="margin-bottom:10px">Two or more records disagree. Record what is correct now and update PCS to match.</div>';
-  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save</button><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All record queries complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
-  if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'<div class="actions noprint"><button onclick="submitResidentAnswers(\''+id+'\',\''+homeId+'\')">Save changes</button></div></details>';
+  var h='<div class="sub" style="margin-bottom:10px">Two or more records in PCS disagree. Correct PCS so they agree, then press Done. The next review checks PCS again, and anything still wrong comes back.</div>';
+  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All record queries complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
+  if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'</details>';
   return h;
 }
 function submitResidentAnswers(id, homeId){
@@ -1114,11 +1114,17 @@ function ckItem(i, when, extra){ var d=isDone(i);
     '<div class="ckm">'+[i.owner, i.due||when].filter(Boolean).map(esc).join(' · ')+((i.action||i.evidence)?' · <span class="more">details</span>':'')+'</div>'+
     '<div class="ckd">'+(i.action?'<div><b style="font-weight:500">What to do:</b> '+esc(i.action)+'</div>':'')+(i.evidence?'<div class="sub" style="margin-top:4px">'+esc(i.evidence)+'</div>':'')+'</div></div></div>'; }
 // One clarification, survey style: the question, a short answer box, and a tick for "already corrected in PCS".
-function ckQ(q, n){ var ans=String(q.answer||'').trim(), why=q.evidence||'';
-  return '<div class="cq'+(ans?' done':'')+'"><div class="cqn">'+(ans?'✓':n)+'</div><div style="flex:1;min-width:0"><div class="ckt">'+esc(q.text)+'</div>'+
-    '<div class="ckm">'+esc([q.owner, q.needed||q.action?'evidence: '+(q.needed||q.action):''].filter(Boolean).join(' · '))+(why?' · <span class="more" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">why we ask</span><span class="why" hidden>The records say: '+esc(why)+'</span>':'')+'</div>'+
-    '<textarea class="qa" rows="1" data-id="'+esc(q.item_id)+'" placeholder="Type the answer">'+esc(ans)+'</textarea>'+
-    (ans?'<div class="ckm">'+esc(q.answered_by||'')+(q.answered_on?' · '+esc(q.answered_on):'')+'</div>':'<label class="tick"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Already corrected in PCS</label>')+'</div></div>'; }
+function ckQ(q, n){ var ans=String(q.answer||'').trim(), why=q.evidence||'', med=/medic|allerg|drug|prescri|eMAR|dose/i.test((q.area||'')+' '+q.text);
+  var todo=q.action||q.needed||'';
+  return '<div class="cq'+(ans?' done':'')+'" id="cq_'+esc(q.item_id)+'"><div class="cqn">'+(ans?'✓':n)+'</div><div style="flex:1;min-width:0">'+(med&&!ans?'<div class="ckm" style="color:#b3261e;font-weight:500">Medication: act today</div>':'')+'<div class="ckt">'+esc(q.text)+'</div>'+
+    (why?'<div class="ckm" style="margin-top:6px"><b style="font-weight:500">Where the records disagree:</b> '+esc(why)+'</div>':'')+
+    '<div class="ckm" style="margin-top:6px"><b style="font-weight:500">What to do:</b> '+esc(todo?todo.replace(/\.\s*$/,'')+'. ':'')+'Correct the record in PCS so every place says the same thing.'+(med?' If a medicine or allergy is affected, contact the GP or pharmacy and save their reply in PCS.':'')+(q.owner?' Responsible: '+esc(q.owner)+'.':'')+'</div>'+
+    (ans?'<div class="ckm" style="margin-top:6px">'+esc(ans)+(q.answered_by?' · '+esc(q.answered_by):'')+(q.answered_on?' · '+esc(q.answered_on):'')+'</div>'
+        :'<div class="noprint" style="margin-top:10px"><button class="primary" style="padding:6px 16px" onclick="doneQuery(\''+esc(q.item_id)+'\',this)">Done</button> <span class="sub">Press when PCS has been corrected. The next review checks PCS and brings it back if it is still wrong.</span></div>')+'</div></div>'; }
+function doneQuery(id, btn){ btn.disabled=true;
+  call('saveAuditAnswer', id, 'Done – corrected in PCS', 'done – check PCS').then(function(){ Object.keys(BR).forEach(function(k){BR[k].t=0;});
+    var c=$('cq_'+id); if(c){ c.classList.add('done'); c.querySelector('.cqn').textContent='✓'; btn.parentNode.innerHTML='<span class="sub">Marked done. PCS will be checked at the next review.</span>'; } updProg(); toast('Marked done');
+  }).catch(function(e){ btn.disabled=false; toast(e.message); }); }
 function auditChecklist(a){
   var T=function(t){ return a.items.filter(function(i){ return i.type===t; }); };
   var urgent=T('urgent'), important=T('important'), minor=T('minor'), mca=T('mca'), qs=T('question'), plan=T('plan'), outs=T('outstanding'), corr=T('corrected'), pos=T('positive'), files=T('file');
@@ -1132,7 +1138,7 @@ function auditChecklist(a){
   var main=stage2?[].concat(urgent,outs,plan,important,mca,minor):urgent, all=main.length+qs.length, done=main.filter(isDone).length+(qs.length-openQ.length);
   h+='<div id="prog" class="progw" data-act="'+(stage2?'actions':'urgent actions')+'"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+progText(main.filter(isDone).length, main.length, qs.length-openQ.length, qs.length, stage2?'actions':'urgent actions')+'</span></div>';
   h+='<div class="sub howau noprint">'+(stage2?'This is the follow-up audit: it checks whether PCS now matches the answers staff gave. Tick each action as it is put right.'
-    :'How this works: the system read '+esc(firstName)+'\'s whole care record in PCS. Fix anything under "Do today" and tick it off, then answer the questions only staff can answer. Once every question is answered, a follow-up audit runs overnight and writes the final report.')+'</div>';
+    :'How this works: the system read '+esc(firstName)+'\'s whole care record in PCS. Fix anything under "Do today" and tick it off. Where records disagree, correct PCS and press Done. The next review checks PCS again and brings back anything still wrong.')+'</div>';
   if (a.summary){ var s=String(a.summary), mm=s.match(/^[\s\S]{60,320}?[a-z0-9\)%][.!?](?=\s)/); var lead=mm?mm[0]:s.slice(0,240)+(s.length>240?'…':'');
     h+='<div class="card lead">'+esc(lead)+(s.length>lead.length||pos.length?'<details class="more2"><summary>Read more</summary><p>'+esc(s)+'</p>'+(pos.length?'<b style="font-weight:500">Done well</b><ul>'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul>':'')+'</details>':'')+'</div>'; }
   var n=0, step=function(title, sub){ n++; return '<div class="stephd"><b>'+n+'</b><div>'+title+(sub?'<div class="sub" style="font-weight:400;font-size:13px">'+sub+'</div>':'')+'</div></div>'; };
@@ -1141,14 +1147,14 @@ function auditChecklist(a){
   if (stage2 && outs.length) h+=step('Still to put right', 'From the first audit.')+list(outs);
   if (stage2 && plan.length) h+=step('Action plan', 'In this order.')+list(plan);
   if (qs.length){
-    h+=step('Record queries', openQ.length?'Two or more records disagree. Record what is correct now and update PCS to match.':'All answered.');
+    h+=step('Record queries', openQ.length?'Two or more records in PCS disagree. Correct PCS so they agree, then press Done. The next review checks PCS again, and anything still wrong comes back.':'All marked done.');
     var k=0; h+=qs.map(function(q){ return ckQ(q, ++k); }).join('');
-    h+='<div class="actions noprint qbar"><button class="primary" onclick="saveClar(\''+a.audit_id+'\',\''+a.resident_id+'\')">Save answers</button><span class="sub">'+(openQ.length?openQ.length+' to answer':'You can still edit answers.')+'</span></div>';
+    h+='<div class="actions noprint qbar"><span class="sub">'+(openQ.length?openQ.length+' record '+(openQ.length===1?'query':'queries')+' to correct in PCS':'All record queries marked done.')+'</span></div>';
   }
   if (!stage2){
-    h+=step('Full audit', a.next ? '' : (openQ.length ? 'Runs overnight once every question is answered (or after 7 days).' : 'Scheduled for the overnight run.'));
+    h+=step('Full audit', a.next ? '' : (openQ.length ? 'Runs overnight once the record queries are marked done (or after 7 days).' : 'Scheduled for the overnight run.'));
     h+='<div class="card">'+(a.next ? esc(a.next.stage||'Full audit')+': '+(/requested|in progress/.test(a.next.status)?'scheduled for tonight.':'<a onclick="nav(\'#/audit/'+a.next.audit_id+'\')">ready – open it</a>') :
-      (openQ.length ? openQ.length+' question'+(openQ.length===1?'':'s')+' still to answer. <a onclick="askStage2(\''+a.audit_id+'\')">Run it now anyway</a>' : 'Scheduled for tonight.'))+'</div>';
+      (openQ.length ? openQ.length+' record '+(openQ.length===1?'query':'queries')+' still to correct. <a onclick="askStage2(\''+a.audit_id+'\')">Run it now anyway</a>' : 'Scheduled for tonight.'))+'</div>';
   }
   var rest=[].concat(important, mca, minor);
   if (rest.length){ var openRest=rest.filter(function(i){ return !isDone(i); }).length;
@@ -1159,7 +1165,7 @@ function auditChecklist(a){
 }
 // "1 of 2 questions answered · 0 of 3 urgent actions done": says what the numbers count, not just "0 of 5 done".
 function progText(ad, at, qd, qt, label){ var p=[];
-  if (qt) p.push(qd+' of '+qt+' question'+(qt==1?'':'s')+' answered');
+  if (qt) p.push(qd+' of '+qt+' record '+(qt==1?'query':'queries')+' corrected');
   if (at) p.push(ad+' of '+at+' '+(at==1?label.replace(/s$/,''):label)+' done');
   return p.length ? p.join(' · ') : 'Nothing for staff to do'; }
 function updProg(){ var p=$('prog'); if(!p) return;
