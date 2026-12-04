@@ -650,7 +650,7 @@ function bOverview(d){
   if (qr.length) h+='<h2>Record queries <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+'</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
     return '<a onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><span>'+esc(r.name)+' <span class="sub">Room '+esc(r.room)+'</span></span><span class="pip">'+q[r.resident_id]+'</span></a>'; }).join('')+(qr.length>6?'<a onclick="nav(\'#/branch/'+id+'/questions\')" class="sub">All '+qr.length+' ›</a>':'')+'</div>';
   var ch=[];
-  if (ch.length) h+='<h2>Changes since last PCS sync</h2><table>'+ch.slice(0,15).map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.changes)+'</td></tr>'; }).join('')+'</table>';
+  if (ch.length) h+='<h2>Changes since last PCS sync</h2><table>'+ch.slice(0,15).map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.changes).replace(/\n/g,'<br>')+'</td></tr>'; }).join('')+'</table>';
   return h;
 }
 function bAlerts(d, sub){
@@ -892,7 +892,7 @@ function drawResident(id, tab, d){
     } else if (tab==='trends'){
       h+='<h2 style="margin-top:0">Fluid intake by day</h2><div class="card">'+fluidChart(d.history, cw('full'))+'</div>';
       h+='<h2>Summary history</h2>'+(d.history.length?'<table><tr><th>Night</th><th>Assessments</th><th>Care plans</th><th class="hide-sm">Fluid</th><th class="hide-sm">Bowels</th><th class="hide-sm">MUST</th><th>What changed</th></tr>'+d.history.slice().reverse().map(function(s){
-        return '<tr><td class="nw">'+esc(s.date)+'</td><td>'+stateText(s.assessments)+'</td><td>'+stateText(s.care_plans)+'</td><td class="hide-sm nw">'+esc(s.fluid)+'</td><td class="hide-sm">'+esc(s.bowels)+'</td><td class="hide-sm nw">'+esc(s.must)+'</td><td>'+esc(s.changes)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No history yet.</p>');
+        return '<tr><td class="nw">'+esc(s.date)+'</td><td>'+stateText(s.assessments)+'</td><td>'+stateText(s.care_plans)+'</td><td class="hide-sm nw">'+esc(s.fluid)+'</td><td class="hide-sm">'+esc(s.bowels)+'</td><td class="hide-sm nw">'+esc(s.must)+'</td><td>'+(esc(s.changes).replace(/\n/g,'<br>')||'No change')+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No history yet.</p>');
     } else if (tab==='profile'){
       var p=d.profile||{}, rows=[['Diagnoses','diagnoses'],['Key risks','key_risks'],['Baseline','normal_for_them'],['Diet (IDDSI)','iddsi'],['Fluid target','fluid_target'],['Repositioning','repositioning'],['Capacity / DoLS','capacity_dols'],['DNACPR','dnacpr']].filter(function(x){return p[x[1]];});
       h+=rows.length?'<table>'+rows.map(function(x){ return '<tr><th style="width:200px">'+x[0]+'</th><td>'+esc(p[x[1]])+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Populated after the first full review.</p>';
