@@ -264,6 +264,8 @@
   }
   @media print { .rail, .side, .noprint, .tabs, .crumbs { display:none !important; } main { margin:0; padding:0; } .pagewrap { background:#fff; box-shadow:none; } body { background:#fff; } table { font-size:11px; } }
 .rfbar{margin:6px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+body.updating #app{opacity:.55;transition:opacity .2s}
+body.updating::after{content:'Updating…';position:fixed;top:76px;left:50%;transform:translateX(-50%);background:var(--ink,#222);color:#fff;font-size:13px;padding:6px 14px;border-radius:20px;z-index:50}
 </style>
 </head>
 <body>
@@ -547,15 +549,17 @@ function fluidChart(hist, W){
 // ======================================================================
 function groupView(){
   var cached=sget('group'), shown=null;
-  if (cached) { renderGroup(cached); shown=JSON.stringify(cached); } else loading();
+  if (cached) { renderGroup(cached); shown=JSON.stringify(cached); updating(true); } else loading();
   var p=GROUP_P || call('getGroup'); GROUP_P=null;
   p.then(function(d){ if(!d) return call('getGroup'); return d; }).then(function(d){
-    sput('group', d);
+    sput('group', d); updating(false);
     if ((ROUTE[0]||'')!=='' ) return;
     navBar('group');
     if (JSON.stringify(d)!==shown) renderGroup(d);
-  }).catch(function(e){ if(!cached) fail(e); });
+  }).catch(function(e){ updating(false); if(!cached) fail(e); else toast('Could not update: these are the last saved figures'); });
 }
+// While a saved copy is on screen and the latest figures are loading, the page is dimmed and says "Updating…"
+function updating(on){ document.body.classList.toggle('updating', !!on); }
 function greeting(){ var h=new Date().getHours(); return h<12?'Good morning':h<18?'Good afternoon':'Good evening'; }
 function unfitHome(){ document.body.classList.remove('homefit'); }
 window.addEventListener('hashchange', function(){ if((location.hash||'#/')!=='#/') unfitHome(); });
@@ -605,7 +609,7 @@ function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.statu
 // "Read and review now": where the request stands
 function reqText(q){ if(!q) return '';
   return q.state==='reading'?'Requested '+esc(q.at)+' UK. The PCS tab on the reading computer starts the read within a minute or two (from 07:00 UK).'
-    :q.state==='reviewing'?'Read done. Waiting for the AI review (the next morning review at the latest).'
+    :q.state==='reviewing'?'Read done. The AI review starts at the next hourly check (23 minutes past each hour, 07:00 to 22:00 UK) and takes about 15 minutes.'
     :'Read and reviewed after your request of '+esc(q.at)+'.'; }
 function refreshBranch(id){ var b=$('rfBtn'); if(b){ b.disabled=true; b.textContent='Requesting…'; }
   call('requestRefresh', id).then(function(q){ if(b) b.textContent='Read and review now'; if($('rfState')) $('rfState').innerHTML=reqText(q); toast('Read requested'); })
@@ -632,7 +636,8 @@ function swrBranch(id, render){
   if (cached) { if(!AV.__loaded) restoreAvatars(id); render(cached); }
   var fresh=!BR[id] || Date.now()-BR[id].t>=90000;
   if (!fresh) return;
-  fetchBranch(id, true).then(function(d){ if (JSON.stringify(d)!==shown && ROUTE[1]===id) render(d); }).catch(function(e){ if(!cached) fail(e); });
+  if (cached) updating(true);
+  fetchBranch(id, true).then(function(d){ updating(false); if (JSON.stringify(d)!==shown && ROUTE[1]===id) render(d); }).catch(function(e){ updating(false); if(!cached) fail(e); else toast('Could not update: these are the last saved figures'); });
 }
 function restoreAvatars(id){ var m=sget('av:'+id); if(m) Object.keys(m).forEach(function(k){ AV[k]=m[k]; }); }
 function loadAvatars(id){ call('getAvatars', id).then(function(m){ sput('av:'+id, m); var any=false; Object.keys(m).forEach(function(k){ if(AV[k]!==m[k]){ AV[k]=m[k]; any=true; } }); if(any && ROUTE[1]===id && /residents|overview|alerts|handover/.test(ROUTE[2]||'overview')) branchView(id, ROUTE[2]||'overview', ROUTE[3], true); }).catch(function(){}); }
