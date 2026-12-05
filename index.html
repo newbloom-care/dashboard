@@ -604,8 +604,8 @@ function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.statu
   return '<span title="'+esc(p.text||'')+'">'+b+'</span>'+(p.status!=='unknown'?' <span class="sub">'+esc(p.at||'')+'</span>':''); }
 // "Read and review now": where the request stands
 function reqText(q){ if(!q) return '';
-  return q.state==='reading'?'Requested '+esc(q.at)+'. The PCS tab on the reading computer starts the read within a minute or two (from 07:00 UK).'
-    :q.state==='reviewing'?'Read done. The AI review runs at the next hourly check (23 minutes past the hour, 07:00 to 22:00 UK).'
+  return q.state==='reading'?'Requested '+esc(q.at)+' UK. The PCS tab on the reading computer starts the read within a minute or two (from 07:00 UK).'
+    :q.state==='reviewing'?'Read done. Waiting for the AI review (the next morning review at the latest).'
     :'Read and reviewed after your request of '+esc(q.at)+'.'; }
 function refreshBranch(id){ var b=$('rfBtn'); if(b){ b.disabled=true; b.textContent='Requesting…'; }
   call('requestRefresh', id).then(function(q){ if(b) b.textContent='Read and review now'; if($('rfState')) $('rfState').innerHTML=reqText(q); toast('Read requested'); })
