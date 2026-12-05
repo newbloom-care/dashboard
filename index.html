@@ -263,6 +263,7 @@
     .tiles { grid-template-columns:1fr 1fr; } .alert .detail { padding-left:34px; } .alert .quick { display:none; }
   }
   @media print { .rail, .side, .noprint, .tabs, .crumbs { display:none !important; } main { margin:0; padding:0; } .pagewrap { background:#fff; box-shadow:none; } body { background:#fff; } table { font-size:11px; } }
+.rfbar{margin:6px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -568,7 +569,7 @@ function renderGroup(d){
     '<span id="aotile">'+audTile(ao)+'</span></div>';
   h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div class="scroll" id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
   h+='<section><div class="sechd"><h2>Branches</h2></div><div class="scroll"><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh;
-      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' record quer'+(x.clar_q==1?'y':'ies')+' open':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':(r.review_state==='old'||r.review_state==='never')?' · <em>not reviewed today</em>':r.review_state==='behind'?' · <em>latest read not reviewed yet</em>':'')+'</small></span>'+
+      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' record quer'+(x.clar_q==1?'y':'ies')+' open':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':(r.review_state==='old'||r.review_state==='never')?' · <em>not reviewed today</em>':r.review_state==='behind'?' · <em>latest read not reviewed yet</em>':'')+'<br>Read '+esc(r.when||'never')+' · reviewed '+esc(r.review_when||'never')+(r.request&&r.request.state!=='done'?' · refresh requested':'')+'</small></span>'+
         '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></div></section></div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p></div>';
   $('app').innerHTML=h; fitHome();
@@ -601,6 +602,14 @@ function todoRender(f){
 }
 function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.status==='signed out'?badge('urgent','PCS session expired'):p.status==='cookies'?badge('urgent','PCS refusing pages (cookies)'):badge('action',p.status==='unknown'?'PCS connection not yet reported':'PCS connection inactive');
   return '<span title="'+esc(p.text||'')+'">'+b+'</span>'+(p.status!=='unknown'?' <span class="sub">'+esc(p.at||'')+'</span>':''); }
+// "Read and review now": where the request stands
+function reqText(q){ if(!q) return '';
+  return q.state==='reading'?'Requested '+esc(q.at)+'. The PCS tab on the reading computer starts the read within a minute or two (from 07:00 UK).'
+    :q.state==='reviewing'?'Read done. The AI review runs at the next hourly check (23 minutes past the hour, 07:00 to 22:00 UK).'
+    :'Read and reviewed after your request of '+esc(q.at)+'.'; }
+function refreshBranch(id){ var b=$('rfBtn'); if(b){ b.disabled=true; b.textContent='Requesting…'; }
+  call('requestRefresh', id).then(function(q){ if(b) b.textContent='Read and review now'; if($('rfState')) $('rfState').innerHTML=reqText(q); toast('Read requested'); })
+    .catch(function(e){ if(b){ b.disabled=false; b.textContent='Read and review now'; } if($('rfState')) $('rfState').textContent=String(e&&e.message||e); }); }
 function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not read yet</span>';
   var b=!r.fresh?badge('action','Sync overdue'):r.status==='signed out'?badge('action','PCS session expired'):r.status==='ok'?badge('good','Up to date'):badge('watch','Partial sync');
   var rv=r.review_state==='ok'?badge('good','Reviewed today')+' <span class="sub">'+esc((r.review_when||'').split(', ')[1]||'')+'</span>'
@@ -632,7 +641,7 @@ function branchView(id, sec, sub, quiet){
     var nq=0; Object.keys(d.questions||{}).forEach(function(x){ nq+=d.questions[x]; });
     var k=d.kpi, counts={alerts:d.findings.length, questions:nq, residents:k.residents, reviews:k.reviews_overdue+k.reviews_due, registers:d.registers.length+k.in_hospital, audits:d.audits.length};
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+esc(d.home.name)+'</div>'+
-      '<h1>'+esc(d.home.name)+'</h1><div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
+      '<h1>'+esc(d.home.name)+'</h1>'+(ME.role==='admin'||ME.role==='owner'?'<div class="rfbar noprint"><button class="btn" id="rfBtn" onclick="refreshBranch(\''+d.home.home_id+'\')"'+(d.run&&d.run.request&&d.run.request.state!=='done'?' disabled':'')+'>Read and review now</button> <span class="sub" id="rfState">'+reqText(d.run&&d.run.request)+'</span></div>':'')+'<div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
     var tabA=function(s){ return '<a class="'+(s[0]===sec?'on':'')+'" onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]?'<span class="c">'+counts[s[0]]+'</span>':'')+'</a>'; };
     var main=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])>=0 && (s[0]!=='questions'||nq||sec==='questions'); }), more=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])<0; });
     var inMore=more.filter(function(s){ return s[0]===sec; })[0];
