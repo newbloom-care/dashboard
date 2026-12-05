@@ -568,7 +568,7 @@ function renderGroup(d){
     '<span id="aotile">'+audTile(ao)+'</span></div>';
   h+='<div class="two"><section><div class="sechd"><h2>To do</h2></div><div class="chips" id="tdf"></div><div class="scroll" id="todo">'+(d.eye.length?d.eye.map(function(a){ return alertHtml(a,{home:true}); }).join(''):'')+'<div class="sub" style="padding:8px 2px">Loading…</div></div></section>';
   h+='<section><div class="sechd"><h2>Branches</h2></div><div class="scroll"><div class="blist">'+H.map(function(x){ var k=x.kpi, r=x.run||{}, stale=!r.fresh;
-      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' record quer'+(x.clar_q==1?'y':'ies')+' open':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':'')+'</small></span>'+
+      return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><span class="bn">'+esc(x.name)+'<small>'+k.residents+' residents'+(x.clar_q?' · '+x.clar_q+' record quer'+(x.clar_q==1?'y':'ies')+' open':'')+(stale?' · <em>'+(r.status==='never'?'not read yet':'sync overdue')+'</em>':(r.review_state==='old'||r.review_state==='never')?' · <em>not reviewed today</em>':r.review_state==='behind'?' · <em>latest read not reviewed yet</em>':'')+'</small></span>'+
         '<span class="bc">'+(k.urgent?'<b class="u" title="Urgent">'+k.urgent+'</b>':'')+(k.action?'<b class="a" title="Action required">'+k.action+'</b>':'')+(!k.urgent&&!k.action?'<span class="sub">Clear</span>':'')+'</span></a>'; }).join('')+'</div></div></section></div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p></div>';
   $('app').innerHTML=h; fitHome();
@@ -603,7 +603,10 @@ function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.statu
   return '<span title="'+esc(p.text||'')+'">'+b+'</span>'+(p.status!=='unknown'?' <span class="sub">'+esc(p.at||'')+'</span>':''); }
 function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not read yet</span>';
   var b=!r.fresh?badge('action','Sync overdue'):r.status==='signed out'?badge('action','PCS session expired'):r.status==='ok'?badge('good','Up to date'):badge('watch','Partial sync');
-  return '<span title="'+esc(r.detail||'')+'">'+b+'</span> <span class="sub">'+esc(r.when)+'</span>'; }
+  var rv=r.review_state==='ok'?badge('good','Reviewed today')+' <span class="sub">'+esc((r.review_when||'').split(', ')[1]||'')+'</span>'
+    :r.review_state==='behind'?badge('watch','Latest read not reviewed yet')+' <span class="sub">alerts from '+esc(r.review_when)+'</span>'
+    :r.review_state==='old'?badge('action','Not reviewed today')+' <span class="sub">alerts from '+esc(r.review_when)+'</span>':'';
+  return '<span title="'+esc(r.detail||'')+'">'+b+'</span> <span class="sub">Read '+esc(r.when)+'</span>'+(rv?' · '+rv:''); }
 
 // ======================================================================
 // Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
