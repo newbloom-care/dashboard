@@ -1077,7 +1077,8 @@ function statusView(){
     h+='<div class="tiles four">'+tile(pcsOk?'Connected':'Not connected','PCS',esc((s.pcs&&s.pcs.text)||''),{colour:pcsOk?'':'var(--urgent)'})+
       tile(s.homes.filter(function(x){return x.read_today;}).length+' / '+s.homes.length,'Branches read today','From PCS')+
       tile(s.homes.filter(function(x){return x.done;}).length+' / '+s.homes.length,'Reviewed after that read','By the AI',{colour:s.all_done?'':'var(--urgent)'})+
-      tile(s.audits.length,'Audits since yesterday noon','Night audits')+'</div>';
+      tile(s.audits.length,'Audits since yesterday noon','Night audits')+'</div>'+
+      '<p class="sub">Scheduled run time today: '+(s.run_min==null?'–':s.run_min)+' of Google\'s 90 minutes a day'+(s.run_min>=55?' (page warm-up reduced to stay under the limit)':'')+'.</p>';
     if (s.signin_expires) h+='<p class="sub">PCS sign-in valid until: '+esc(s.signin_expires)+'</p>';
     h+='<h2>Every branch</h2><table><tr><th>Branch</th><th>Last read</th><th>Last review</th><th>Now</th></tr>'+s.homes.map(function(x){
       var now=x.done?badge('good','Read and reviewed today'):!x.read_today?badge('urgent','Not read today'):x.review_state==='behind'?badge('watch','Latest read not reviewed yet'):badge('urgent','Not reviewed today');
