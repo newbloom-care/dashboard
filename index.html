@@ -1098,7 +1098,7 @@ function bAsk(d){ return '<div style="margin-top:18px">'+askHtml(d.home.home_id,
 function askHtml(homeId, resId, label){
   var k=homeId+'|'+resId;
   setTimeout(function(){ askDraw(k); var q=$('askQ'); if(q) q.focus(); },0);
-  return '<div class="card" style="padding:16px 18px"><div class="sub" style="margin-bottom:12px">Ask about '+esc(label)+'. Answers come only from the records the dashboard copied from PCS: care notes for today and yesterday, resident summaries, fluids, personal care, falls, behaviour, wounds, documents and PCS reports. It does not use the AI\'s alerts or general knowledge. Check PCS before acting.</div>'+
+  return '<div class="card" style="padding:16px 18px"><div class="sub" style="margin-bottom:12px">Ask about '+esc(label)+'. Answers come only from PCS: the copy the dashboard keeps (every stored day of care notes, medication, summaries, registers, wounds, falls, PCS reports, documents), and PCS itself, read live when something isn\'t in the copy (care plans, assessments, older notes). It does not use the AI\'s alerts or general knowledge. Check PCS before acting.</div>'+
     '<div id="askLog"></div><div style="display:flex;gap:10px;align-items:flex-end;margin-top:10px"><textarea id="askQ" rows="2" style="flex:1;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line,#ccd);border-radius:6px" placeholder="'+(resId?'For example: How much did they drink yesterday, and who recorded it?':'For example: Who refused personal care yesterday?')+'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askSend(\''+homeId+'\',\''+resId+'\');}"></textarea>'+
     '<button class="primary" id="askBtn" style="padding:10px 18px" onclick="askSend(\''+homeId+'\',\''+resId+'\')">Ask</button></div></div>';
 }
@@ -1108,8 +1108,8 @@ function askSend(homeId, resId){
   var q=$('askQ'), b=$('askBtn'), t=(q&&q.value||'').trim(); if(!t||b.disabled) return;
   var k=homeId+'|'+resId, h=ASKH[k]=ASKH[k]||[];
   var hist=h.filter(function(m){ return m.role!=='error'; }).map(function(m){ return {role:m.role,text:m.text}; });
-  h.push({role:'user',text:t}); h.push({role:'assistant',text:'Reading the PCS records…',pending:1}); q.value=''; b.disabled=true; askDraw(k);
-  call('askPcs', homeId, resId, t, hist).then(function(r){ h.pop(); h.push({role:'assistant',text:r.answer,note:r.read_on?'read from PCS '+r.read_on:''}); })
+  h.push({role:'user',text:t}); h.push({role:'assistant',text:'Looking it up in PCS… (a live read from PCS can take up to a minute)',pending:1}); q.value=''; b.disabled=true; askDraw(k);
+  call('askPcs', homeId, resId, t, hist).then(function(r){ h.pop(); h.push({role:'assistant',text:r.answer,note:(r.live?'includes a live read from PCS just now · ':'')+(r.read_on?'stored copy read '+r.read_on:'')}); })
     .catch(function(e){ h.pop(); h.push({role:'error',text:(e&&e.message)||String(e)}); })
     .then(function(){ var bb=$('askBtn'); if(bb) bb.disabled=false; askDraw(k); });
 }
