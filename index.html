@@ -1089,7 +1089,7 @@ function statusView(){
     $('app').innerHTML=h;
   }).catch(fail);
 }
-function bVerification(d, id){
+function bVerification(d){ var id=d.home.home_id;
   var h='<div class="sub" style="margin:18px 0 12px">Everything staff marked Done in the last 30 days: when it was raised, when it was done and by whom, what the next check of PCS found, and whether there is outside evidence (for example a GP\'s written reply).</div><div id="verif" class="card sub">Loading…</div>';
   setTimeout(function(){ call('getVerification', id, 30).then(function(v){ var el=$('verif'); if(!el) return; var t=v.totals;
     var stateB=function(s){ return s==='verified'?badge('good','Verified in PCS'):s==='still showing'?badge('urgent','Still shows in PCS'):s==='checked'?badge('watch','Checked'):badge('watch',s.charAt(0).toUpperCase()+s.slice(1)); };
@@ -1099,7 +1099,7 @@ function bVerification(d, id){
     if (v.queries.length) hh+='<h2>Record queries marked done</h2><table><tr><th>Resident</th><th>Query</th><th>Marked</th></tr>'+v.queries.map(function(q){ return '<tr><td>'+esc(q.name)+'</td><td>'+esc(q.question)+'</td><td class="nw">'+esc(q.answer)+'<div class="sub">'+esc(q.by)+' '+esc(q.on)+'</div></td></tr>'; }).join('')+'</table>';
     el.className=''; el.innerHTML=hh; }).catch(function(e){ var el=$('verif'); if(el) el.textContent=e.message; }); }, 0);
   return h; }
-function bGovernance(d, id){
+function bGovernance(d){ var id=d.home.home_id;
   var h='<div class="sub" style="margin:18px 0 12px">Each month the system prepares a clinical governance report for the home\'s governance meeting and a lessons learned memo for staff, from that month\'s PCS records. The Home Manager checks the figures and completes the parts only the home knows before sign-off.</div><div id="govlist" class="card sub">Loading…</div>';
   setTimeout(function(){ call('getGovernance', id).then(function(g){ var el=$('govlist'); if(!el) return;
     if (!g.list.length){ el.innerHTML='No monthly reports yet for this branch. The first one is prepared after the month ends.'; return; }
