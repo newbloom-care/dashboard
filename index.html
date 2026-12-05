@@ -353,7 +353,7 @@ function rawCall(fn, args){
     .then(function(r){ return r.json(); }).then(function(j){ if (!j.ok) throw new Error(j.error || 'Something went wrong'); return j.result; });
 }
 function call(fn){ var args=[TOKEN].concat([].slice.call(arguments,1)), p=rawCall(fn, args);
-  if (!/^(get|list|search|who)/.test(fn)) p=p.then(function(x){ dropResCache(); return x; });
+  if (!/^(get|list|search|who|ask)/.test(fn)) p=p.then(function(x){ dropResCache(); return x; });
   return p.catch(function(e){ if(/Not signed in/i.test(e&&e.message)) { signedOut(); } throw e; }); }
 function toast(t){ var d=document.createElement('div'); d.textContent=t; d.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:5px;font-size:14px;z-index:30'; document.body.appendChild(d); setTimeout(function(){d.remove();},3500); }
 function fail(e){ $('app').innerHTML='<p class="empty">Something went wrong: '+esc(e && e.message || e)+' <a onclick="route()">Try again</a></p>'; }
@@ -626,8 +626,8 @@ function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not re
 // ======================================================================
 // Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
 // ======================================================================
-var MAIN_SECS=['overview','questions','residents','audits'];
-var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Record queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['verification','Verification'],['governance','Monthly governance'],['handover','Handover sheet']];
+var MAIN_SECS=['overview','questions','residents','audits','ask'];
+var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Record queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['verification','Verification'],['governance','Monthly governance'],['handover','Handover sheet'],['ask','Ask PCS']];
 function fetchBranch(id, fresh){
   var c=BR[id]; if (c && !fresh && Date.now()-c.t<90000) return Promise.resolve(c.d);
   return call('getBranch', id).then(function(d){ BR[id]={d:d,t:Date.now()}; sput('br:'+id, d); loadAvatars(id); return d; });
@@ -653,7 +653,7 @@ function branchView(id, sec, sub, quiet){
     var main=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])>=0 && (s[0]!=='questions'||nq||sec==='questions'); }), more=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])<0; });
     var inMore=more.filter(function(s){ return s[0]===sec; })[0];
     h+='<div class="layout"><div class="side noprint">'+main.map(tabA).join('')+(inMore?tabA(inMore):'')+'<details class="rmenu"><summary><a>More ▾</a></summary><div>'+more.filter(function(s){ return s!==inMore; }).map(function(s){ return '<a onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]?' <span class="sub">'+counts[s[0]]+'</span>':'')+'</a>'; }).join('')+'</div></details></div><div id="sec">';
-    var f={overview:bOverview, alerts:bAlerts, questions:bQuestions, residents:bResidents, reviews:bReviews, registers:bRegisters, forms:bForms, audits:bAudits, governance:bGovernance, verification:bVerification, handover:bHandover}[sec]||bOverview;
+    var f={overview:bOverview, alerts:bAlerts, questions:bQuestions, residents:bResidents, reviews:bReviews, registers:bRegisters, forms:bForms, audits:bAudits, governance:bGovernance, verification:bVerification, handover:bHandover, ask:bAsk}[sec]||bOverview;
     h+=f(d, sub)+'</div></div><p class="advisory">'+esc(d.advisory)+'</p>';
     $('app').innerHTML=h;
   };
@@ -922,7 +922,7 @@ function drawResident(id, tab, d){
       '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><button class="primary" style="padding:6px 14px" onclick="askAudit(\''+id+'\')" data-tip="Puts this resident at the front of tonight\'s audit list">Audit next</button><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
-    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['falls','Falls and behaviour'+((d.falls||[]).length+(d.behaviour||[]).length?' ('+((d.falls||[]).length+(d.behaviour||[]).length)+')':'')],['profile','Clinical profile'],['records','Registers & audits']]);
+    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['falls','Falls and behaviour'+((d.falls||[]).length+(d.behaviour||[]).length?' ('+((d.falls||[]).length+(d.behaviour||[]).length)+')':'')],['profile','Clinical profile'],['records','Registers & audits'],['ask','Ask PCS']]);
     h+='<div class="tabs">'+tabs.map(function(t){ return '<a class="'+(t[0]===tab?'on':'')+'" onclick="nav(\'#/resident/'+id+'/'+t[0]+'\')">'+t[1]+'</a>'; }).join('')+'</div>';
     if (tab==='today'){
       var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
@@ -935,6 +935,8 @@ function drawResident(id, tab, d){
       if (past.length) h+='<h2>History</h2><table><tr><th>First seen</th><th>Alert</th><th>Decision</th><th>PCS check</th></tr>'+past.map(function(f){ return '<tr><td class="nw">'+esc(f.first_seen)+'</td><td>'+badge(f.level)+' '+esc(f.title)+'</td><td>'+esc(f.status)+'<div class="sub">'+esc(f.status_by||'')+' '+esc(f.status_on)+(f.status_note?' · '+esc(f.status_note):'')+'</div></td><td>'+pcsBadge(f.pcs_check)+'</td></tr>'; }).join('')+'</table>';
     } else if (tab==='questions'){
       h+=questionsHtml(d.questions||[], id, r.home_id);
+    } else if (tab==='ask'){
+      h+=askHtml(r.home_id, id, 'Room '+r.room);
     } else if (tab==='falls'){
       var fl=d.falls||[], bh=d.behaviour||[], n30=function(l){ return l.filter(function(x){ return x.days<=30; }).length; };
       h+='<div class="sub" style="margin-bottom:12px">Found in the PCS care notes. Falls: '+n30(fl)+' in the last 30 days, '+fl.filter(function(x){return x.days<=90;}).length+' in the last 90 days. Challenging behaviour: '+n30(bh)+' in the last 30 days.</div>';
@@ -1089,6 +1091,27 @@ function statusView(){
     h+='<h2>When things run</h2><table>'+s.schedule.map(function(x){ return '<tr><td>'+esc(x[0])+'</td><td class="nw">'+esc(x[1])+'</td></tr>'; }).join('')+'</table>';
     $('app').innerHTML=h;
   }).catch(fail);
+}
+// Ask PCS: questions answered only from the records copied out of PCS (server: askPcs).
+var ASKH={};
+function bAsk(d){ return '<div style="margin-top:18px">'+askHtml(d.home.home_id,'',d.home.name)+'</div>'; }
+function askHtml(homeId, resId, label){
+  var k=homeId+'|'+resId;
+  setTimeout(function(){ askDraw(k); var q=$('askQ'); if(q) q.focus(); },0);
+  return '<div class="card" style="padding:16px 18px"><div class="sub" style="margin-bottom:12px">Ask about '+esc(label)+'. Answers come only from the records the dashboard copied from PCS: care notes for today and yesterday, resident summaries, fluids, personal care, falls, behaviour, wounds, documents and PCS reports. It does not use the AI\'s alerts or general knowledge. Check PCS before acting.</div>'+
+    '<div id="askLog"></div><div style="display:flex;gap:10px;align-items:flex-end;margin-top:10px"><textarea id="askQ" rows="2" style="flex:1;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line,#ccd);border-radius:6px" placeholder="'+(resId?'For example: How much did they drink yesterday, and who recorded it?':'For example: Who refused personal care yesterday?')+'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askSend(\''+homeId+'\',\''+resId+'\');}"></textarea>'+
+    '<button class="primary" id="askBtn" style="padding:10px 18px" onclick="askSend(\''+homeId+'\',\''+resId+'\')">Ask</button></div></div>';
+}
+function askDraw(k){ var el=$('askLog'); if(!el) return; var h=ASKH[k]||[];
+  el.innerHTML=h.map(function(m){ return '<div style="margin:0 0 12px;'+(m.role==='user'?'font-weight:500':'')+'"><div class="sub" style="font-size:12px;margin-bottom:2px">'+(m.role==='user'?'You':m.role==='error'?'Not answered':'From the PCS records'+(m.note?' · '+esc(m.note):''))+'</div><div style="white-space:pre-wrap;line-height:1.5'+(m.role==='error'?';color:var(--urgent)':'')+'">'+esc(m.text).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')+'</div></div>'; }).join(''); }
+function askSend(homeId, resId){
+  var q=$('askQ'), b=$('askBtn'), t=(q&&q.value||'').trim(); if(!t||b.disabled) return;
+  var k=homeId+'|'+resId, h=ASKH[k]=ASKH[k]||[];
+  var hist=h.filter(function(m){ return m.role!=='error'; }).map(function(m){ return {role:m.role,text:m.text}; });
+  h.push({role:'user',text:t}); h.push({role:'assistant',text:'Reading the PCS records…',pending:1}); q.value=''; b.disabled=true; askDraw(k);
+  call('askPcs', homeId, resId, t, hist).then(function(r){ h.pop(); h.push({role:'assistant',text:r.answer,note:r.read_on?'read from PCS '+r.read_on:''}); })
+    .catch(function(e){ h.pop(); h.push({role:'error',text:(e&&e.message)||String(e)}); })
+    .then(function(){ var bb=$('askBtn'); if(bb) bb.disabled=false; askDraw(k); });
 }
 function bVerification(d){ var id=d.home.home_id;
   var h='<div class="sub" style="margin:18px 0 12px">Everything staff marked Done in the last 30 days: when it was raised, when it was done and by whom, what the next check of PCS found, and whether there is outside evidence (for example a GP\'s written reply).</div><div id="verif" class="card sub">Loading…</div>';
