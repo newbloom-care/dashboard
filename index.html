@@ -217,8 +217,12 @@
   .sechd { display:flex; align-items:baseline; justify-content:space-between; } .sechd h2 { margin:22px 0 12px; }
   .blist { background:var(--paper); border-radius:14px; box-shadow:0 0 0 1px var(--hair); overflow:hidden; }
   /* home page branch cards (6 Dec 2026): all branches on one screen, each opens its branch */
-  .bgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-top:16px; }
-  .bcard { display:flex; flex-direction:column; gap:10px; padding:14px 16px; border-radius:14px; background:var(--paper); box-shadow:0 0 0 1px var(--hair); color:var(--ink); cursor:pointer; min-width:0; transition:box-shadow .12s; }
+  .bgrid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; margin-top:12px; }
+  @media (max-width:1150px) { .bgrid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  @media (max-width:700px) { .bgrid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:440px) { .bgrid { grid-template-columns:1fr; } }
+  .fit h1.hello { font-size:30px; margin-bottom:2px; } .fit .tile { padding:10px 14px; } .fit .tile .v { font-size:28px; margin-top:4px; } .fit .tile .s { font-size:12px; }
+  .bcard { display:flex; flex-direction:column; gap:8px; padding:12px 14px; border-radius:14px; background:var(--paper); box-shadow:0 0 0 1px var(--hair); color:var(--ink); cursor:pointer; min-width:0; transition:box-shadow .12s; }
   .bcard:hover { text-decoration:none; box-shadow:0 0 0 1.5px var(--ink2,#555); }
   .bcard:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
   .bch { display:flex; flex-direction:column; gap:3px; } .bcn { font-weight:600; font-size:16px; }
@@ -593,7 +597,7 @@ function renderGroup(d){
       if(r.request&&r.request.state&&r.request.state!=='done') st=['warn',r.request.state==='reading'?'Reading now':'Review pending'];
       return '<a class="bcard" onclick="nav(\'#/branch/'+x.home_id+'/overview\')" title="Open '+esc(x.name)+'">'+
         '<div class="bch"><span class="bcn">'+esc(x.name)+'</span><span class="bcs '+st[0]+'">'+esc(st[1])+'</span></div>'+
-        '<div class="bcnums"><div class="'+(k.urgent?'u':'z')+'"><b>'+(k.urgent||0)+'</b><small>Urgent</small></div><div class="'+(k.action?'a':'z')+'"><b>'+(k.action||0)+'</b><small>Action</small></div><div><b>'+(x.fresh||0)+'</b><small>New in 24h</small></div><div><b>'+(x.clar_q||0)+'</b><small>Queries</small></div></div>'+
+        '<div class="bcnums" title="Urgent and action items open · New = raised in the last 24 hours · Queries = record queries open"><div class="'+(k.urgent?'u':'z')+'"><b>'+(k.urgent||0)+'</b><small>Urgent</small></div><div class="'+(k.action?'a':'z')+'"><b>'+(k.action||0)+'</b><small>Action</small></div><div><b>'+(x.fresh||0)+'</b><small>New</small></div><div><b>'+(x.clar_q||0)+'</b><small>Queries</small></div></div>'+
         '<div class="bctop">'+(top?esc((top.room?'Room '+top.room+' · ':'')+top.title):(k.urgent?'':'No urgent items'))+'</div></a>'; }).join('')+'</div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p></div>';
   $('app').innerHTML=h;
