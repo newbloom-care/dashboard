@@ -284,29 +284,42 @@ body.updating::after{content:'Updating…';position:fixed;top:76px;left:50%;tran
 .rfl{margin-top:10px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px;max-width:560px}.rfl.done{color:var(--muted,#666)}
 .rfsteps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:8px}.rfs{color:var(--muted,#888)}.rfs.on{color:inherit;font-weight:600}.rfs.ok{color:#2e7d32}.rfa{color:var(--muted,#aaa)}
 .rfbarw{height:6px;border-radius:3px;background:var(--line,#e5e5e5);overflow:hidden;margin-bottom:8px}.rfbarw i{display:block;height:100%;background:#2f6f5e;border-radius:3px;transition:width .8s}
-#askTab{position:fixed;right:0;top:50%;transform:translateY(-50%) rotate(180deg);writing-mode:vertical-rl;z-index:60;background:var(--ink,#1b1f1c);color:#fff;border:0;border-radius:0 10px 10px 0;padding:16px 9px;font:600 13px var(--text);letter-spacing:.3px;cursor:pointer;box-shadow:0 6px 20px -8px rgba(0,0,0,.4);transition:padding .15s}
-#askTab:hover{padding-right:13px}#askTab.hide{display:none}
-#askDrawer{position:fixed;top:0;right:0;height:100vh;width:420px;max-width:100vw;z-index:70;background:var(--paper,#fbfbf8);border-left:1px solid var(--hair,#dfe2db);box-shadow:-18px 0 40px -24px rgba(0,0,0,.35);display:flex;flex-direction:column;transform:translateX(105%);transition:transform .22s ease}
+#askTab{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:60;writing-mode:vertical-rl;display:flex;align-items:center;gap:8px;padding:16px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.55);
+  background:linear-gradient(160deg,rgba(38,74,64,.78),rgba(20,32,28,.82));-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);color:#fff;font:600 13px var(--text);letter-spacing:.4px;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 30px -10px rgba(16,40,32,.55);transition:transform .2s ease,box-shadow .2s ease}
+#askTab svg{transform:rotate(90deg)}#askTab:hover{transform:translateY(-50%) translateX(-3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 16px 36px -10px rgba(16,40,32,.65)}#askTab.hide{opacity:0;pointer-events:none}
+#askVeil{position:fixed;inset:0;z-index:65;background:rgba(18,28,24,.10);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .25s}#askVeil.on{opacity:1;pointer-events:auto}
+#askDrawer{position:fixed;top:12px;right:12px;bottom:12px;width:430px;max-width:calc(100vw - 24px);z-index:70;display:flex;flex-direction:column;overflow:hidden;border-radius:26px;
+  background:linear-gradient(165deg,rgba(255,255,255,.72),rgba(240,246,242,.58));-webkit-backdrop-filter:blur(30px) saturate(185%);backdrop-filter:blur(30px) saturate(185%);
+  border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 30px 80px -24px rgba(18,40,32,.45);transform:translateX(calc(100% + 30px));transition:transform .32s cubic-bezier(.2,.8,.2,1)}
 #askDrawer.open{transform:none}
-.akh{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 18px 10px}.akt{font-weight:650;font-size:17px}.aks{color:var(--mute,#878d87);font-size:12.5px;margin-top:2px}
-.akx{border:0;background:none;font-size:24px;line-height:1;color:var(--ink2,#4f5550);cursor:pointer;padding:2px 6px;border-radius:6px}.akx:hover{background:rgba(0,0,0,.06)}
-.akscope{display:flex;align-items:center;gap:8px;padding:0 18px 12px;border-bottom:1px solid var(--hair,#dfe2db);font-size:13px;color:var(--mute,#878d87)}
-.akscope select{flex:1;font:inherit;color:var(--ink,#1b1f1c);padding:6px 8px;border:1px solid var(--hair,#dfe2db);border-radius:8px;background:#fff}
-.aklog{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
-.akm{max-width:88%;padding:9px 12px;border-radius:14px;line-height:1.5;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
-.akm.me{align-self:flex-end;background:var(--ink,#1b1f1c);color:#fff;border-bottom-right-radius:4px}
-.akm.ai{align-self:flex-start;background:#fff;border:1px solid var(--hair,#dfe2db);border-bottom-left-radius:4px}
-.akm.wait{align-self:flex-start;color:var(--mute,#878d87);font-size:13px}.akm.err{align-self:flex-start;color:var(--urgent);border:1px solid rgba(217,45,32,.3);background:#fff}
-.akn{margin-top:6px;font-size:11.5px;color:var(--mute,#878d87)}
-.akdots i{display:inline-block;width:5px;height:5px;margin-right:3px;border-radius:50%;background:currentColor;animation:akb 1s infinite}.akdots i:nth-child(2){animation-delay:.15s}.akdots i:nth-child(3){animation-delay:.3s}
-@keyframes akb{0%,80%,100%{opacity:.25}40%{opacity:1}}
-.akideas{padding:0 18px 10px;display:flex;flex-direction:column;gap:6px}.akideas button{text-align:left;font:inherit;font-size:13px;padding:8px 11px;border:1px solid var(--hair,#dfe2db);border-radius:10px;background:#fff;cursor:pointer;color:var(--ink2,#4f5550)}.akideas button:hover{border-color:var(--ink2,#4f5550)}
-.akin{display:flex;align-items:flex-end;gap:8px;margin:0 14px;padding:8px 8px 8px 12px;border:1px solid var(--hair,#dfe2db);border-radius:14px;background:#fff}
-#askDrawer .akin textarea{flex:1;border:0 !important;outline:0;box-shadow:none !important;border-radius:0;min-height:0;margin:0;resize:none;font:inherit;font-size:14px;line-height:1.45;max-height:140px;background:transparent;padding:4px 0}
-.aksend{width:32px;height:32px;flex:none;border:0;border-radius:50%;background:var(--ink,#1b1f1c);color:#fff;font-size:16px;cursor:pointer}.aksend:disabled{opacity:.35;cursor:default}
-.akfoot{font-size:11.5px;color:var(--mute,#878d87);text-align:center;padding:8px 18px 14px}
-@media (prefers-reduced-motion:reduce){#askDrawer{transition:none}}
-@media print{#askTab,#askDrawer{display:none}}
+#askDrawer:before{content:'';position:absolute;inset:-40% -30% auto auto;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(120,190,165,.35),rgba(120,190,165,0) 70%);pointer-events:none}
+.akh{position:relative;display:flex;align-items:center;gap:12px;padding:18px 18px 12px}
+.akorb{width:38px;height:38px;flex:none;border-radius:50%;background:radial-gradient(circle at 32% 28%,#d9f3e8 0,#7cc3a7 35%,#2f6f5e 75%,#1d4339 100%);box-shadow:inset 0 -4px 10px rgba(0,0,0,.18),0 6px 16px -6px rgba(47,111,94,.7)}
+.akt{font-weight:650;font-size:17px;letter-spacing:-.2px}.aks{color:var(--ink2,#4f5550);opacity:.75;font-size:12.5px;margin-top:1px}
+.akx{margin-left:auto;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.8);background:rgba(255,255,255,.55);color:var(--ink2,#4f5550);font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center;transition:background .15s}.akx:hover{background:rgba(255,255,255,.9)}
+.akscope{position:relative;margin:0 18px 6px;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 14px;border-radius:999px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.8);font-size:12.5px;color:var(--ink2,#4f5550)}
+.akscope select{flex:1;font:inherit;font-weight:600;color:var(--ink,#1b1f1c);border:0;background:transparent;padding:6px 4px;outline:0;cursor:pointer}
+.aklog{position:relative;flex:1;overflow-y:auto;padding:14px 18px 10px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
+.akempty{margin:auto 0;text-align:center;padding:10px 6px 4px}.akempty .akorb{width:56px;height:56px;margin:0 auto 14px}.akempty h3{margin:0 0 6px;font-size:18px;font-weight:650;letter-spacing:-.3px}.akempty p{margin:0 auto 16px;max-width:300px;font-size:13px;color:var(--ink2,#4f5550);opacity:.8;line-height:1.5}
+.akideas{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.akideas button{font:inherit;font-size:12.5px;padding:8px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.6);color:var(--ink,#1b1f1c);cursor:pointer;box-shadow:0 4px 12px -8px rgba(18,40,32,.35);transition:background .15s,transform .15s}.akideas button:hover{background:rgba(255,255,255,.95);transform:translateY(-1px)}
+.akm{max-width:86%;padding:10px 14px;border-radius:18px;line-height:1.5;font-size:14px;white-space:pre-wrap;word-wrap:break-word;animation:akin .25s ease}
+@keyframes akin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.akm.me{align-self:flex-end;color:#fff;background:linear-gradient(150deg,#2f6f5e,#1d4339);border-bottom-right-radius:6px;box-shadow:0 8px 20px -12px rgba(29,67,57,.8)}
+.akm.ai{align-self:flex-start;background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.9);border-bottom-left-radius:6px;box-shadow:0 8px 22px -16px rgba(18,40,32,.45)}
+.akm.wait{align-self:flex-start;background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.85);color:var(--ink2,#4f5550);font-size:13px;border-bottom-left-radius:6px}
+.akm.err{align-self:flex-start;color:var(--urgent);background:rgba(255,255,255,.75);border:1px solid rgba(217,45,32,.25)}
+.akn{margin-top:7px;padding-top:6px;border-top:1px solid rgba(20,30,26,.07);font-size:11px;color:var(--ink2,#4f5550);opacity:.7}
+.akdots{display:inline-flex;gap:4px;margin-right:6px;vertical-align:middle}.akdots i{width:6px;height:6px;border-radius:50%;background:#2f6f5e;animation:akb 1.1s infinite}.akdots i:nth-child(2){animation-delay:.15s}.akdots i:nth-child(3){animation-delay:.3s}
+@keyframes akb{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+.akin{position:relative;display:flex;align-items:flex-end;gap:8px;margin:6px 14px 4px;padding:7px 7px 7px 16px;border-radius:24px;background:rgba(255,255,255,.8);border:1px solid rgba(255,255,255,.95);box-shadow:0 10px 28px -16px rgba(18,40,32,.5);transition:box-shadow .2s}
+.akin:focus-within{box-shadow:0 0 0 3px rgba(47,111,94,.18),0 10px 28px -16px rgba(18,40,32,.5)}
+#askDrawer .akin textarea{flex:1;border:0 !important;outline:0;box-shadow:none !important;border-radius:0;min-height:0;margin:0;resize:none;font:inherit;font-size:14px;line-height:1.45;max-height:140px;background:transparent;padding:7px 0}
+.aksend{width:36px;height:36px;flex:none;border:0;border-radius:50%;background:linear-gradient(150deg,#3a8470,#1d4339);color:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:0 6px 14px -6px rgba(29,67,57,.8);transition:transform .15s,opacity .15s}.aksend:hover{transform:scale(1.06)}.aksend:disabled{opacity:.35;cursor:default;transform:none}
+.akfoot{position:relative;font-size:11px;color:var(--ink2,#4f5550);opacity:.6;text-align:center;padding:4px 18px 12px}
+@media (max-width:560px){#askDrawer{top:0;right:0;bottom:0;max-width:100vw;width:100vw;border-radius:0}#askTab{right:8px}}
+@media (prefers-reduced-motion:reduce){#askDrawer,#askVeil,.akm{transition:none;animation:none}}
+@media print{#askTab,#askDrawer,#askVeil{display:none}}
 </style>
 </head>
 <body>
@@ -315,7 +328,7 @@ body.updating::after{content:'Updating…';position:fixed;top:76px;left:50%;tran
   <nav class="tnav noprint">
     <a id="i_home" onclick="nav('#/')">Today</a>
     <details class="dd" id="brdd"><summary>Branches</summary><div class="ddp"><nav id="mainnav"></nav></div></details>
-    <a id="i_clar" onclick="nav('#/clarifications')">Record queries</a>
+    <a id="i_clar" onclick="nav('#/clarifications')">Queries</a>
     <a id="i_audits" onclick="nav('#/audits')">Audits</a>
     <a id="i_forms" onclick="nav('#/forms')">Daily checks</a>
     <a id="i_res" onclick="nav('#/residents')">Residents</a>
@@ -357,7 +370,7 @@ function settingsView(){
       '<label style="display:block;font-weight:500;margin-bottom:6px">Audits per night</label><input id="s_apn" type="number" min="1" max="60" value="'+esc(c.audits_per_night)+'" style="width:110px">'+
       '<p class="sub" style="margin:6px 0 16px">How many care record audits the overnight run completes each night, highest-risk residents first. Each audit takes AI time; raise this when the AI plan allows more.</p>'+
       '<label style="display:block;font-weight:500;margin-bottom:6px">Morning summary goes to</label><input id="s_to" value="'+esc(c.email_recipients_phase1)+'" placeholder="'+esc(c.recipients_now)+'" style="width:100%">'+
-      '<p class="sub" style="margin:6px 0 16px">Email addresses, separated by commas. Leave blank to send it to all admins. Sent every morning at 08:40 UK with every branch: sync, urgent alerts, new alerts, record queries and audits.</p>'+
+      '<p class="sub" style="margin:6px 0 16px">Email addresses, separated by commas. Leave blank to send it to all admins. Sent every morning at 08:40 UK with every branch: sync, urgent alerts, new alerts, queries and audits.</p>'+
       '<label style="display:block;font-weight:500;margin-bottom:6px">Problem alerts go to</label><input id="s_fail" value="'+esc(c.failure_alerts_to)+'" style="width:100%">'+
       '<p class="sub" style="margin:6px 0 16px">Whoever looks after the system: emails when PCS signs out, PCS refuses pages, the computer stops reporting, or a night run does not finish. Never sent to branch managers.</p>'+
       '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:14px"><input id="s_mgr" type="checkbox"'+on(c.manager_emails)+' style="margin-top:3px"><span>Send each branch manager a morning email for their own branch<div class="sub">Uses the manager email on each branch. Off by default.</div></span></label>'+
@@ -615,16 +628,16 @@ function renderGroup(d){
   var h='<div class="fit"><div class="fithd"><h1 class="hello">'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'.</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div></div>';
   h+='<div class="tiles four">'+tile(sum('urgent'),'Urgent','Today, before anything else',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+
     tile(sum('action'),'Action required',[od?od+' overdue':'', rv?rv+(rv==1?' review':' reviews')+' overdue':''].filter(Boolean).join(' · ')||'Within a few days',{go:'#/list/action'})+
-    tile(cq,'Record queries','Where two records disagree',{go:'#/clarifications'})+
+    tile(cq,'Queries','Where two records disagree',{go:'#/clarifications'})+
     '<span id="aotile">'+audTile(ao)+'</span></div>';
   // 6 Dec 2026: one card per branch, all on one screen. A card opens the branch; the detail lives there.
   h+='<div class="bgrid">'+H.map(function(x){ var k=x.kpi||{}, r=x.run||{}, top=(d.eye||[]).filter(function(f){ return f.home_id===x.home_id; })[0];
       var st=r.status==='never'?['bad','Not read yet']:!r.fresh?['bad','Not read today']:r.review_state==='ok'?['ok','Reviewed '+((r.review_when||'').split(', ')[1]||'')]
-        :r.review_state==='behind'?['warn','Read, review pending']:['warn','Not reviewed today'];
+        :r.review_state==='behind'?['warn','Review pending']:['warn','Not reviewed today'];
       if(r.request&&r.request.state&&r.request.state!=='done') st=['warn',r.request.state==='reading'?'Reading now':'Review pending'];
       return '<a class="bcard" onclick="nav(\'#/branch/'+x.home_id+'/overview\')" title="Open '+esc(x.name)+'">'+
         '<div class="bch"><span class="bcn">'+esc(x.name)+'</span><span class="bcs '+st[0]+'">'+esc(st[1])+'</span></div>'+
-        '<div class="bcnums" title="Urgent and action items open · New = raised in the last 24 hours · Queries = record queries open"><div class="'+(k.urgent?'u':'z')+'"><b>'+(k.urgent||0)+'</b><small>Urgent</small></div><div class="'+(k.action?'a':'z')+'"><b>'+(k.action||0)+'</b><small>Action</small></div><div><b>'+(x.fresh||0)+'</b><small>New</small></div><div><b>'+(x.clar_q||0)+'</b><small>Queries</small></div></div>'+
+        '<div class="bcnums" title="Urgent and action items open · New = raised in the last 24 hours · Queries = queries open"><div class="'+(k.urgent?'u':'z')+'"><b>'+(k.urgent||0)+'</b><small>Urgent</small></div><div class="'+(k.action?'a':'z')+'"><b>'+(k.action||0)+'</b><small>Action</small></div><div><b>'+(x.fresh||0)+'</b><small>New</small></div><div><b>'+(x.clar_q||0)+'</b><small>Queries</small></div></div>'+
         '<div class="bctop">'+(top?esc((top.room?'Room '+top.room+' · ':'')+top.title):(k.urgent?'':'No urgent items'))+'</div></a>'; }).join('')+'</div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p></div>';
   $('app').innerHTML=h;
@@ -687,27 +700,27 @@ function rfPoll(){ var id=RF.id; if(!$('rfLive')){ rfStop(); return; }
 function rfStop(){ if(RF.timer) clearInterval(RF.timer); if(RF.tick) clearInterval(RF.tick); RF.timer=RF.tick=null; }
 function rfDraw(){ var el=$('rfLive'), p=RF.p; if(!el){ rfStop(); return; } if(!p||!p.request){ el.innerHTML=''; return; }
   var q=p.request, now=Date.now()+RF.skew, asked=new Date(q.at_iso).getTime();
-  if(q.state==='done'){ if(now-asked>3*3600000){ el.innerHTML=''; return; } el.innerHTML='<div class="rfl done">Done. Read and reviewed after the request at '+hm(asked)+'.</div>'; return; }
+  if(q.state==='done'){ if(now-asked>3*3600000){ el.innerHTML=''; return; } el.innerHTML='<div class="rfl done">Update complete (requested '+hm(asked)+').</div>'; return; }
   var res=p.residents||40, readEnd, stage, note='';
   if(q.state==='reading'){
-    if(p.reading){ var left=Math.max(0,(p.reading.total||res)-(p.reading.done||0)); readEnd=now+30000+left*5000; stage=1; note=(p.reading.done?'Reading PCS: '+p.reading.done+' of '+(p.reading.total||res)+' residents':'Reading PCS: getting the resident list and photos');
-    } else if(p.pcs!=='ok'){ readEnd=now+res*5000+120000; stage=1; note='Waiting: PCS needs signing in on the reading computer';
+    if(p.reading){ var left=Math.max(0,(p.reading.total||res)-(p.reading.done||0)); readEnd=now+30000+left*5000; stage=1; note=(p.reading.done?'Importing PCS data: '+p.reading.done+' of '+(p.reading.total||res)+' residents':'Importing PCS data: resident list');
+    } else if(p.pcs!=='ok'){ readEnd=now+res*5000+120000; stage=1; note='On hold: PCS sign-in required on the reading computer';
     } else { var hmn=ukHM(now), wait=hmn[0]<7?(((7-hmn[0])*60-hmn[1])*60000):0; readEnd=now+wait+(p.queue_ahead||0)*240000+90000+res*5000; stage=1;
-      note=wait?'Waiting: reads on request start at 07:00 UK':p.queue_ahead?'Waiting: '+p.queue_ahead+' branch'+(p.queue_ahead>1?'es':'')+' ahead in the reading queue':'Starting the read'; }
+      note=wait?'Scheduled: requested imports run from 07:00 UK':p.queue_ahead?'Queued: '+p.queue_ahead+' branch'+(p.queue_ahead>1?'es':'')+' ahead':'Import starting'; }
   } else { readEnd=p.read_finished_iso?new Date(p.read_finished_iso).getTime():now; }
   var revStart=nextCheckMs(Math.max(readEnd, q.state==='reviewing'?new Date(p.read_finished_iso||now).getTime():readEnd)), revEnd=revStart+15*60000;
-  if(q.state==='reviewing'){ if(now<revStart){ stage=2; note='Read done. The AI review starts at '+hm(revStart); } else { stage=3; note='AI review in progress'; if(now>revEnd) revEnd=now+3*60000; } }
+  if(q.state==='reviewing'){ if(now<revStart){ stage=2; note='Import complete. AI review scheduled for '+hm(revStart); } else { stage=3; note='AI review in progress'; if(now>revEnd) revEnd=now+3*60000; } }
   var total=Math.max(60000,revEnd-asked), pct=Math.min(98,Math.max(3,Math.round(100*(now-asked)/total))), mins=Math.max(1,Math.ceil((revEnd-now)/60000));
-  var steps=['Read PCS','Wait for review','AI review'].map(function(s,i){ var n=i+1; return '<span class="rfs '+(n<stage?'ok':n===stage?'on':'')+'">'+(n<stage?'✓ ':'')+s+'</span>'; }).join('<span class="rfa">›</span>');
+  var steps=['Data import','Queued for review','AI review'].map(function(s,i){ var n=i+1; return '<span class="rfs '+(n<stage?'ok':n===stage?'on':'')+'">'+(n<stage?'✓ ':'')+s+'</span>'; }).join('<span class="rfa">›</span>');
   el.innerHTML='<div class="rfl"><div class="rfsteps">'+steps+'</div><div class="rfbarw"><i style="width:'+pct+'%"></i></div>'+
-    '<div><b>About '+mins+' min left</b> <span class="sub">· ready around '+hm(revEnd)+' · '+esc(note)+'</span></div></div>'; }
+    '<div><b>Estimated completion '+hm(revEnd)+'</b> <span class="sub">· about '+mins+' min · '+esc(note)+'</span></div></div>'; }
 function refreshBranch(id){ var b=$('rfBtn'); if(b){ b.disabled=true; b.textContent='Requesting…'; }
-  call('requestRefresh', id).then(function(){ if(b) b.textContent='Read and review now'; toast('Read and review requested'); rfInit(id); })
+  call('requestRefresh', id).then(function(){ if(b) b.textContent='Read and review now'; toast('Update requested'); rfInit(id); })
     .catch(function(e){ if(b){ b.disabled=false; b.textContent='Read and review now'; } if($('rfLive')) $('rfLive').textContent=String(e&&e.message||e); }); }
 function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not read yet</span>';
   var b=!r.fresh?badge('action','Sync overdue'):r.status==='signed out'?badge('action','PCS session expired'):r.status==='ok'?badge('good','Up to date'):badge('watch','Partial sync');
   var rv=r.review_state==='ok'?badge('good','Reviewed today')+' <span class="sub">'+esc((r.review_when||'').split(', ')[1]||'')+'</span>'
-    :r.review_state==='behind'?badge('watch','Latest read not reviewed yet')+' <span class="sub">alerts from '+esc(r.review_when)+'</span>'
+    :r.review_state==='behind'?badge('watch','Update requested, review pending')+' <span class="sub">alerts from '+esc(r.review_when)+'</span>'
     :r.review_state==='old'?badge('action','Not reviewed today')+' <span class="sub">alerts from '+esc(r.review_when)+'</span>':'';
   return '<span title="'+esc(r.detail||'')+'">'+b+'</span> <span class="sub">Read '+esc(r.when)+'</span>'+(rv?' · '+rv:''); }
 
@@ -715,7 +728,7 @@ function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not re
 // Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
 // ======================================================================
 var MAIN_SECS=['overview','questions','residents','audits'];
-var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Record queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['verification','Verification'],['governance','Monthly governance'],['handover','Handover sheet'],['ask','Ask PCS']];
+var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['verification','Verification'],['governance','Monthly governance'],['handover','Handover sheet'],['ask','Ask PCS']];
 function fetchBranch(id, fresh){
   var c=BR[id]; if (c && !fresh && Date.now()-c.t<90000) return Promise.resolve(c.d);
   return call('getBranch', id).then(function(d){ BR[id]={d:d,t:Date.now()}; sput('br:'+id, d); loadAvatars(id); return d; });
@@ -768,7 +781,7 @@ function bOverview(d){
   h+=fresh24.length?sec('New in the last 24 hours',fresh24.length+' from the latest review, urgent first',fresh24):'<h2>New in the last 24 hours</h2><div class="card sub">Nothing new since yesterday\'s review.</div>';
   h+=list.length?'<h2 style="margin-top:28px">Still open from earlier</h2>'+sec('Urgent','today, before anything else',grp('urgent'))+sec('Action required','within a few days',grp('action'),true)+sec('Monitor','no action yet, keep an eye on these',grp('watch'),true):'';
   var q=d.questions||{}, qr=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
-  if (qr.length) h+='<h2>3. Records to correct in PCS <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+', where two records disagree</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
+  if (qr.length) h+='<h2>3. Queries to correct in PCS <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+', where two records disagree</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
     return '<a onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><span>'+esc(r.name)+' <span class="sub">Room '+esc(r.room)+'</span></span><span class="pip">'+q[r.resident_id]+'</span></a>'; }).join('')+(qr.length>6?'<a onclick="nav(\'#/branch/'+id+'/questions\')" class="sub">All '+qr.length+' ›</a>':'')+'</div>';
   var x=d.extras||{}, bars=function(list){ var mx=Math.max.apply(null,list.map(function(i){return i.n;}).concat([1])); return '<div class="nightbars">'+list.map(function(i){ return '<div class="nb"><span class="nbl">'+esc(i.label)+'</span><span class="nbt"><i style="width:'+Math.round(100*i.n/mx)+'%"></i></span><b>'+i.n+'</b></div>'; }).join('')+'</div>'; };
   var rl=function(r){ return r.resident_id?' class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"':''; };
@@ -851,7 +864,7 @@ function clarView(){
   swrView('group', 'getGroup', function(d){
     var H=d.homes.slice().sort(function(a,b){ return (b.clar_q||0)-(a.clar_q||0) || a.name.localeCompare(b.name); });
     var tq=H.reduce(function(t,h){ return t+(h.clar_q||0); },0), tr=H.reduce(function(t,h){ return t+(h.clar||0); },0), td=H.reduce(function(t,h){ return t+(h.clar_done||0); },0);
-    var h='<h1>Record queries</h1><div class="sub">Points where two PCS records disagree. Each one is confirmed by the branch and PCS corrected to match.</div>';
+    var h='<h1>Queries</h1><div class="sub">Points where two PCS records disagree. Each one is confirmed by the branch and PCS corrected to match.</div>';
     h+='<div class="tiles two-t">'+tile(tq,'Open queries',tr+' resident'+(tr==1?'':'s')+' across '+H.filter(function(x){ return x.clar_q; }).length+' branches')+tile(td,'Answered','last 30 days')+'</div>';
     h+='<div class="blist" style="margin-top:22px">'+H.map(function(x){
       return '<a class="brow" onclick="nav(\'#/branch/'+x.home_id+'/questions\')"><span class="bn">'+esc(x.name)+'<small>'+(x.clar_q?x.clar+' resident'+(x.clar==1?'':'s'):'Nothing waiting')+(x.clar_done?' · '+x.clar_done+' answered in 30 days':'')+'</small></span>'+
@@ -931,9 +944,9 @@ function bForms(d){
     return h; }).join('');
 }
 function bAudits(d){
-  var h='<div class="note">Care record audits follow the Group Care Record Audit Protocol (v2.1). Stage 1 lists urgent actions and record queries for the branch. Once the queries are answered, Stage 2 checks PCS and issues the final reports.</div>';
+  var h='<div class="note">Care record audits follow the Group Care Record Audit Protocol (v2.1). Stage 1 lists urgent actions and queries for the branch. Once the queries are answered, Stage 2 checks PCS and issues the final reports.</div>';
   if(!d.audits.length) return h+'<p class="empty">No audits yet.</p>';
-  return h+'<table><tr><th>Resident</th><th>Status</th><th>Findings</th><th>Record queries complete</th><th></th></tr>'+d.audits.map(function(a){
+  return h+'<table><tr><th>Resident</th><th>Status</th><th>Findings</th><th>Queries complete</th><th></th></tr>'+d.audits.map(function(a){
     var qa=a.questions?pct(a.answered,a.questions):null;
     return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td class="nw">'+avatar(a.resident_id,a.name,28)+' '+esc(a.name)+'<div class="sub">requested '+esc(a.requested_on)+'</div></td><td>'+auditStatus(a.status)+'<div class="sub">'+esc(a.stage||'')+'</div></td><td>'+
       (a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important')+' ':'')+(a.minor?badge('grey',a.minor+' minor'):'')+(!a.urgent&&!a.important&&!a.minor?'<span class="sub">–</span>':'')+'</td><td style="min-width:120px">'+
@@ -1015,7 +1028,7 @@ function drawResident(id, tab, d){
       '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><button class="primary" style="padding:6px 14px" onclick="askAudit(\''+id+'\')" data-tip="Puts this resident at the front of tonight\'s audit list">Audit next</button><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
-    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['falls','Falls and behaviour'+((d.falls||[]).length+(d.behaviour||[]).length?' ('+((d.falls||[]).length+(d.behaviour||[]).length)+')':'')],['profile','Clinical profile'],['records','Registers & audits']]);
+    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['falls','Falls and behaviour'+((d.falls||[]).length+(d.behaviour||[]).length?' ('+((d.falls||[]).length+(d.behaviour||[]).length)+')':'')],['profile','Clinical profile'],['records','Registers & audits']]);
     h+='<div class="tabs">'+tabs.map(function(t){ return '<a class="'+(t[0]===tab?'on':'')+'" onclick="nav(\'#/resident/'+id+'/'+t[0]+'\')">'+t[1]+'</a>'; }).join('')+'</div>';
     if (tab==='today'){
       var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
@@ -1066,10 +1079,10 @@ function questionsHtml(qs, id, homeId){
   var card=function(q){ return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+esc(q.area||'')+(q.asked?' · raised '+esc(q.asked):'')+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+
     '<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner||q.needed?'<div class="sub">'+(q.owner?'Responsible: '+esc(q.owner):'')+(q.owner&&q.needed?' · ':'')+(q.needed?'Evidence needed: '+esc(q.needed):'')+'</div>':'')+
     '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Answer">'+esc(q.answer||'')+'</textarea>'+(q.answer?'':'<label class="tick noprint"><input type="checkbox" class="qd" data-id="'+esc(q.item_id)+'"> Resolved (records corrected)</label>')+(q.answered_by?'<div class="sub">Completed by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
-  if (!qs.length) return '<p class="empty">No record queries.</p>';
+  if (!qs.length) return '<p class="empty">No queries.</p>';
   var n=0; card=function(q){ return ckQ(q, ++n); };
   var h='<div class="sub" style="margin-bottom:10px">Two or more records in PCS disagree. Correct PCS so they agree, then press Done. The next review checks PCS again, and anything still wrong comes back.</div>';
-  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All record queries complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
+  h+=openQ.length?openQ.map(card).join('')+'<div class="actions noprint qbar"><a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>':'<div class="card" style="margin-bottom:8px">All queries complete. <a onclick="nextWithQuestions(\''+homeId+'\',\''+id+'\')">Next resident</a></div>';
   if (doneQ.length) h+='<details class="answered"><summary>Completed ('+doneQ.length+')</summary>'+doneQ.map(card).join('')+'</details>';
   return h;
 }
@@ -1086,7 +1099,7 @@ function nextWithQuestions(homeId, cur){
   fetchBranch(homeId, true).then(function(d){
     var q=d.questions||{}, ids=d.residents.filter(function(r){ return q[r.resident_id]; }).map(function(r){ return r.resident_id; });
     var i=ids.indexOf(cur), nx=ids[(i+1)%ids.length];
-    if (!nx || nx===cur) { toast('No other residents have open record queries'); return; }
+    if (!nx || nx===cur) { toast('No other residents have open queries'); return; }
     nav('#/resident/'+nx+'/questions');
   }).catch(function(e){ toast(e.message); });
 }
@@ -1094,7 +1107,7 @@ function bQuestions(d){
   var q=d.questions||{}, rs=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
   var total=rs.reduce(function(s,r){ return s+q[r.resident_id]; },0);
   var h='';
-  if (!rs.length) return h+'<div class="card sub">No record queries outstanding.</div>';
+  if (!rs.length) return h+'<div class="card sub">No queries outstanding.</div>';
   h+='<div class="actions" style="margin-bottom:10px"><button class="primary" onclick="nav(\'#/resident/'+rs[0].resident_id+'/questions\')">Start with '+esc(rs[0].name)+'</button><span class="sub">'+total+' open across '+rs.length+' residents</span></div>';
   return h+'<table>'+rs.map(function(r){ return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><td style="width:54px">'+avatar(r.resident_id,r.name,34)+'</td><td><b style="font-weight:500">'+esc(r.name)+'</b><div class="sub">Room '+esc(r.room)+'</div></td><td class="right">'+q[r.resident_id]+' open</td></tr>'; }).join('')+'</table>';
 }
@@ -1144,7 +1157,7 @@ function homeAuditView(id){
     var done=d.people.filter(function(p){ return p.audit_id; }), imp=d.important||[], mnr=d.minor||[];
     var ftab=function(title, list){ return list.length?'<h2>'+title+' ('+list.length+')</h2><table><tr><th>Resident</th><th>Finding</th><th>Action</th><th class="hide-sm">Owner</th><th class="hide-sm">Status</th></tr>'+list.map(function(u){
       return '<tr class="click" onclick="nav(\'#/audit/'+u.audit_id+'\')"><td class="nw">Room '+esc(u.room)+'<div class="sub">'+esc(u.name)+'</div></td><td>'+esc(u.text)+'</td><td>'+esc(u.action||'')+'</td><td class="hide-sm">'+esc(u.owner||'')+'</td><td class="hide-sm">'+esc(u.status)+'</td></tr>'; }).join('')+'</table>':''; };
-    h+='<h2>Summary</h2><div class="card">This report covers the '+d.audited+' resident'+(d.audited==1?'':'s')+' audited so far: '+done.map(function(p){ return esc(p.name)+' (room '+esc(p.room)+')'; }).join(', ')+'.<br><br>Across them there are <b>'+tu+' urgent actions</b>, '+imp.length+' important findings, '+mnr.length+' minor findings and '+d.open_questions+' open record queries. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
+    h+='<h2>Summary</h2><div class="card">This report covers the '+d.audited+' resident'+(d.audited==1?'':'s')+' audited so far: '+done.map(function(p){ return esc(p.name)+' (room '+esc(p.room)+')'; }).join(', ')+'.<br><br>Across them there are <b>'+tu+' urgent actions</b>, '+imp.length+' important findings, '+mnr.length+' minor findings and '+d.open_questions+' open queries. '+(top.length?'The most frequent themes are '+top.join(', ')+'. Fixing these as home-wide training or process changes will close more findings than resident-by-resident fixes.':'')+'</div>';
     if (d.themes.length) h+='<h2>Recurring themes</h2><div class="sub" style="margin-bottom:8px">Protocol theme codes by number of residents affected.</div><table><tr><th>Theme</th><th>Residents</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th></tr>'+d.themes.map(function(t){
       return '<tr><td><b style="font-weight:500">'+esc(THEMES[t.theme]||t.theme)+'</b>'+(t.systemic?' '+badge('action','Systemic'):'')+'<div class="theme">'+esc(t.theme)+'</div></td><td><b style="font-weight:500">'+t.residents+'</b> of '+d.audited+'</td><td>'+(t.urgent||'–')+'</td><td>'+(t.important||'–')+'</td><td class="hide-sm">'+(t.minor||'–')+'</td></tr>'; }).join('')+'</table>';
     if (d.summary && (d.summary.root_causes.length||d.summary.actions.length)){
@@ -1153,7 +1166,7 @@ function homeAuditView(id){
     if (tu) h+='<h2>Urgent actions across the home ('+tu+')</h2><table><tr><th>Resident</th><th>Finding</th><th>Action</th><th class="hide-sm">Owner</th><th class="hide-sm">Status</th></tr>'+d.urgent.map(function(u){
       return '<tr class="click" onclick="nav(\'#/audit/'+u.audit_id+'\')"><td class="nw">Room '+esc(u.room)+'<div class="sub">'+esc(u.name)+'</div></td><td>'+esc(u.text)+'</td><td>'+esc(u.action||'')+'</td><td class="hide-sm">'+esc(u.owner||'')+'</td><td class="hide-sm">'+esc(u.status)+'</td></tr>'; }).join('')+'</table>';
     h+=ftab('Important findings', imp)+ftab('Minor findings', mnr);
-    h+='<h2>Residents audited</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Record queries open</th></tr>'+done.map(function(p){
+    h+='<h2>Residents audited</h2><table><tr><th>Resident</th><th>Last audit</th><th>Urgent</th><th>Important</th><th class="hide-sm">Minor</th><th class="hide-sm">Queries open</th></tr>'+done.map(function(p){
       return '<tr class="'+(p.audit_id?'click':'')+'"'+(p.audit_id?' onclick="nav(\'#/audit/'+p.audit_id+'\')"':'')+'><td><b style="font-weight:500">'+esc(p.name)+'</b><div class="sub">Room '+esc(p.room)+'</div></td><td>'+(p.date||'<span class="sub">Not audited</span>')+'</td><td>'+(p.audit_id?p.urgent:'')+'</td><td>'+(p.audit_id?p.important:'')+'</td><td class="hide-sm">'+(p.audit_id?p.minor:'')+'</td><td class="hide-sm">'+(p.audit_id?p.questions:'')+'</td></tr>'; }).join('')+'</table></div>';
     $('app').innerHTML=h;
   }).catch(fail);
@@ -1178,13 +1191,14 @@ function statusView(){
     var pcsOk=s.pcs&&s.pcs.status==='ok';
     var h='<h1>System status</h1><div class="sub">'+esc(s.now)+'. This page reads the live records each time you open it.</div>';
     h+='<div class="tiles four">'+tile(pcsOk?'Connected':'Not connected','PCS',esc((s.pcs&&s.pcs.text)||''),{colour:pcsOk?'':'var(--urgent)'})+
-      tile(s.homes.filter(function(x){return x.read_today;}).length+' / '+s.homes.length,'Branches read today','From PCS')+
-      tile(s.homes.filter(function(x){return x.done;}).length+' / '+s.homes.length,'Reviewed after that read','By the AI',{colour:s.all_done?'':'var(--urgent)'})+
-      tile(s.audits.length,'Audits since yesterday noon','Night audits')+'</div>'+
-      '<p class="sub">Scheduled run time today: '+(s.run_min==null?'–':s.run_min)+' of Google\'s 90 minutes a day'+(s.run_min>=55?' (page warm-up reduced to stay under the limit)':'')+'.</p>';
+      tile(s.homes.filter(function(x){return x.read_today;}).length+' / '+s.homes.length,'Branches read today','PCS data imported')+
+      (function(){ var rv=s.homes.filter(function(x){return x.done||x.review_state==='behind';}).length, upd=s.homes.filter(function(x){return x.review_state==='behind';}).length;
+        return tile(rv+' / '+s.homes.length,'Branches reviewed today',upd?upd+' update'+(upd>1?'s':'')+' requested, in progress':'AI review complete',{colour:rv===s.homes.length?'':'var(--urgent)'}); })()+
+      tile(s.audits.length,'Audits completed','Since 12:00 yesterday')+'</div>'+
+'';
     if (s.signin_expires) h+='<p class="sub">PCS sign-in valid until: '+esc(s.signin_expires)+'</p>';
     h+='<h2>Every branch</h2><table><tr><th>Branch</th><th>Last read</th><th>Last review</th><th>Now</th></tr>'+s.homes.map(function(x){
-      var now=x.done?badge('good','Read and reviewed today'):!x.read_today?badge('urgent','Not read today'):x.review_state==='behind'?badge('watch','Latest read not reviewed yet'):badge('urgent','Not reviewed today');
+      var now=x.done?badge('good','Imported and reviewed today'):!x.read_today?badge('urgent','Not read today'):x.review_state==='behind'?badge('watch','Update requested, review pending'):badge('urgent','Not reviewed today');
       return '<tr class="click" onclick="nav(\'#/branch/'+x.home_id+'/overview\')"><td>'+esc(x.name)+'</td><td class="nw">'+esc(x.read)+'<div class="sub">'+esc(x.read_status)+(x.read_detail?' · '+esc(x.read_detail):'')+'</div></td><td class="nw">'+esc(x.reviewed)+'</td><td>'+now+(x.request?'<div class="sub">Refresh requested '+esc(x.request.at)+': '+esc(x.request.state)+'</div>':'')+'</td></tr>'; }).join('')+'</table>';
     h+='<h2>What ran in the last 36 hours</h2>'+(s.runs.length?'<table><tr><th>When (UK)</th><th>Branch</th><th>What</th><th>Result</th><th class="hide-sm">Detail</th></tr>'+s.runs.map(function(r){
       return '<tr><td class="nw">'+esc(r.when)+'</td><td>'+esc(r.home)+'</td><td>'+esc(r.step==='reader'?'Read from PCS':r.step==='review'?'AI review':r.step)+'</td><td>'+(r.status==='ok'?badge('good','OK'):badge(r.status==='partial'?'watch':'urgent', r.status))+'</td><td class="hide-sm sub">'+(r.step==='reader'?r.summaries+' resident summaries, '+r.notes+' care notes. ':'')+esc(r.detail)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Nothing ran in the last 36 hours.</p>');
@@ -1203,7 +1217,9 @@ function askHtml(homeId, resId, label){
     '<div id="askLog"></div><div style="display:flex;gap:10px;align-items:flex-end;margin-top:10px"><textarea id="askQ" rows="2" style="flex:1;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line,#ccd);border-radius:6px" placeholder="'+(resId?'For example: How much did they drink yesterday, and who recorded it?':'For example: Who refused personal care yesterday?')+'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askSend(\''+homeId+'\',\''+resId+'\');}"></textarea>'+
     '<button class="primary" id="askBtn" style="padding:10px 18px" onclick="askSend(\''+homeId+'\',\''+resId+'\')">Ask</button></div></div>';
 }
-function askDraw(k){ var el=$('askLog'); if(!el) return; var h=ASKH[k]||[]; var ideas=document.querySelector('#askDrawer .akideas'); if(ideas&&h.length) ideas.remove();
+var RF_IDEAS=[];
+function askDraw(k){ var el=$('askLog'); if(!el) return; var h=ASKH[k]||[];
+  if(!h.length){ el.innerHTML='<div class="akempty"><div class="akorb"></div><h3>What would you like to know?</h3><p>Ask about '+esc(ASKC.res?ASKC.label:ASKC.homeName)+'. Answers come only from the PCS records, with where each fact was found.</p><div class="akideas">'+RF_IDEAS.map(function(q){ return '<button onclick="askIdea(this)">'+esc(q)+'</button>'; }).join('')+'</div></div>'; return; }
   el.innerHTML=h.map(function(m){ if(m.role==='user') return '<div class="akm me">'+esc(m.text)+'</div>';
     return '<div class="akm '+(m.role==='error'?'err':m.pending?'wait':'ai')+'">'+(m.pending?'<span class="akdots"><i></i><i></i><i></i></span> ':'')+esc(m.text).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')+(m.note?'<div class="akn">'+esc(m.note)+'</div>':'')+'</div>'; }).join('');
   el.scrollTop=el.scrollHeight; }
@@ -1221,23 +1237,25 @@ function askSend(homeId, resId){
 // resident you are looking at (or the branch picked in the panel). Answers come only from PCS.
 var ASKC={home:'',res:'',label:'',homeName:''};
 function askCtx(home,res,label,homeName){ ASKC={home:home,res:res||'',label:label||'',homeName:homeName||''}; if($('askDrawer')&&$('askDrawer').classList.contains('open')) askPanel(); }
-function askMount(){ if($('askTab')) return; var t=document.createElement('button'); t.id='askTab'; t.className='noprint'; t.textContent='Ask PCS'; t.onclick=askOpen; document.body.appendChild(t);
+function askMount(){ if($('askTab')) return; var t=document.createElement('button'); t.id='askTab'; t.className='noprint'; t.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg><span>Ask PCS</span>'; t.onclick=askOpen; document.body.appendChild(t);
+  var v=document.createElement('div'); v.id='askVeil'; v.onclick=askClose; document.body.appendChild(v);
   var d=document.createElement('aside'); d.id='askDrawer'; d.className='noprint'; d.setAttribute('aria-label','Ask PCS'); document.body.appendChild(d);
   document.addEventListener('keydown',function(e){ if(e.key==='Escape') askClose(); }); }
 function askOpen(){ askMount(); if(!ASKC.home){ var h0=HOMES.filter(function(x){ return x.home_id===sget('askHome'); })[0]||HOMES[0]; if(h0) ASKC={home:h0.home_id,res:'',label:'',homeName:h0.name}; }
-  askPanel(); $('askDrawer').classList.add('open'); $('askTab').classList.add('hide'); setTimeout(function(){ var q=$('askQ'); if(q) q.focus(); },250); }
-function askClose(){ var d=$('askDrawer'); if(!d) return; d.classList.remove('open'); $('askTab').classList.remove('hide'); }
+  askPanel(); $('askDrawer').classList.add('open'); $('askVeil').classList.add('on'); $('askTab').classList.add('hide'); setTimeout(function(){ var q=$('askQ'); if(q) q.focus(); },250); }
+function askClose(){ var d=$('askDrawer'); if(!d) return; d.classList.remove('open'); $('askVeil').classList.remove('on'); $('askTab').classList.remove('hide'); }
 function askScope(v){ if(v==='res') return askPanel(); var h=HOMES.filter(function(x){ return x.home_id===v; })[0]; if(!h) return; sput('askHome',h.home_id); ASKC={home:h.home_id,res:'',label:'',homeName:h.name}; askPanel(); }
 function askPanel(){ var d=$('askDrawer'); if(!d) return; var k=ASKC.home+'|'+ASKC.res, h=ASKH[k]||[];
   var opts=(ASKC.res?'<option value="res" selected>'+esc(ASKC.label)+' ('+esc(ASKC.homeName)+')</option>':'')+HOMES.map(function(x){ return '<option value="'+x.home_id+'"'+(!ASKC.res&&x.home_id===ASKC.home?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('');
   var ideas=ASKC.res?['How much did they drink yesterday?','Any falls in the last month?','When was the care plan last reviewed?']:['Who refused personal care yesterday?','Any falls in the last 24 hours?','Which residents drank under target yesterday?'];
-  d.innerHTML='<div class="akh"><div><div class="akt">Ask PCS</div><div class="aks">Answers only from PCS records</div></div><button class="akx" onclick="askClose()" aria-label="Close">×</button></div>'+
-    '<div class="akscope"><span>About</span><select onchange="askScope(this.value)">'+opts+'</select></div>'+
+  var name=esc(ASKC.res?ASKC.label:ASKC.homeName);
+  d.innerHTML='<div class="akh"><div class="akorb"></div><div><div class="akt">Ask PCS</div><div class="aks">Answers only from PCS records</div></div><button class="akx" onclick="askClose()" aria-label="Close">✕</button></div>'+
+    '<div class="akscope"><span>About</span><select onchange="askScope(this.value)" aria-label="What to ask about">'+opts+'</select></div>'+
     '<div class="aklog" id="askLog"></div>'+
-    (h.length?'':'<div class="akideas">'+ideas.map(function(q){ return '<button onclick="askIdea(this)">'+esc(q)+'</button>'; }).join('')+'</div>')+
-    '<div class="akin"><textarea id="askQ" rows="1" placeholder="Ask about '+esc(ASKC.res?ASKC.label:ASKC.homeName)+'…" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,140)+\'px\'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askSend(\''+ASKC.home+'\',\''+ASKC.res+'\');}"></textarea>'+
-    '<button class="aksend" id="askBtn" aria-label="Send" onclick="askSend(\''+ASKC.home+'\',\''+ASKC.res+'\')">↑</button></div>'+
+    '<div class="akin"><textarea id="askQ" rows="1" placeholder="Ask about '+name+'…" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,140)+\'px\'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askSend(\''+ASKC.home+'\',\''+ASKC.res+'\');}"></textarea>'+
+    '<button class="aksend" id="askBtn" aria-label="Send" onclick="askSend(\''+ASKC.home+'\',\''+ASKC.res+'\')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>'+
     '<div class="akfoot">Check PCS before acting on an answer.</div>';
+  RF_IDEAS=ideas;
   askDraw(k); }
 function askIdea(b){ var q=$('askQ'); if(q){ q.value=b.textContent; askSend(ASKC.home,ASKC.res); } }
 function askView(homeId){
@@ -1255,7 +1273,7 @@ function bVerification(d){ var id=d.home.home_id;
     var hh='<div class="tiles four" style="margin:0 0 16px">'+tile(t.closed,'Marked done','Last 30 days')+tile(t.verified,'Verified in PCS','At a later check')+tile(t.still,'Still shows in PCS','Raised again',{colour:t.still?'var(--urgent)':''})+tile(t.avg_days===null?'–':t.avg_days,'Days to complete','Average, raised to Done')+'</div>';
     hh+=v.rows.length?'<table><tr><th>Alert</th><th>Raised</th><th>Done</th><th>Days</th><th>Check of PCS afterwards</th><th class="hide-sm">Evidence</th></tr>'+v.rows.map(function(r){
       return '<tr><td>'+badge(r.level)+' '+esc(r.title)+'<div class="sub">'+(r.name?esc(r.name)+' · Room '+esc(r.room):'Whole home')+'</div></td><td class="nw">'+esc(r.raised)+'</td><td class="nw">'+esc(r.closed)+'<div class="sub">'+esc(r.by)+(r.note?' · '+esc(r.note):'')+'</div></td><td>'+(r.took_days===null?'':r.took_days)+'</td><td>'+stateB(r.state)+(r.pcs_check?'<div class="sub">'+esc(r.pcs_check)+(r.checked_on?' ('+esc(r.checked_on)+')':'')+'</div>':'')+'</td><td class="hide-sm">'+(r.evidence.length?r.evidence.map(function(e){ return '<a href="'+esc(e.link)+'" target="_blank" rel="noopener">'+esc(e.name)+'</a>'; }).join('<br>'):'')+(r.evidence_found?'<div class="sub">'+esc(r.evidence_found)+'</div>':'')+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Nothing has been marked done in the last 30 days.</p>';
-    if (v.queries.length) hh+='<h2>Record queries marked done</h2><table><tr><th>Resident</th><th>Query</th><th>Marked</th></tr>'+v.queries.map(function(q){ return '<tr><td>'+esc(q.name)+'</td><td>'+esc(q.question)+'</td><td class="nw">'+esc(q.answer)+'<div class="sub">'+esc(q.by)+' '+esc(q.on)+'</div></td></tr>'; }).join('')+'</table>';
+    if (v.queries.length) hh+='<h2>Queries marked done</h2><table><tr><th>Resident</th><th>Query</th><th>Marked</th></tr>'+v.queries.map(function(q){ return '<tr><td>'+esc(q.name)+'</td><td>'+esc(q.question)+'</td><td class="nw">'+esc(q.answer)+'<div class="sub">'+esc(q.by)+' '+esc(q.on)+'</div></td></tr>'; }).join('')+'</table>';
     el.className=''; el.innerHTML=hh; }).catch(function(e){ var el=$('verif'); if(el) el.textContent=e.message; }); }, 0);
   return h; }
 function bGovernance(d){ var id=d.home.home_id;
@@ -1327,7 +1345,7 @@ function auditFullHtml(a, id){
     var find=function(list){ return '<table><tr><th>Finding and evidence</th><th>Action required</th><th class="hide-sm">Owner</th><th class="hide-sm">By</th><th class="noprint"></th></tr>'+list.map(function(i){
       return '<tr><td><b style="font-weight:500">'+esc(i.text)+'</b>'+(i.evidence?'<div class="sub">'+esc(i.evidence)+'</div>':'')+(i.theme?'<div class="theme">'+esc(i.theme)+'</div>':'')+'</td><td>'+esc(i.action||'')+'</td><td class="hide-sm">'+esc(i.owner||'')+'</td><td class="hide-sm nw">'+esc(i.due||'')+'</td><td class="noprint">'+st(i)+'</td></tr>'; }).join('')+'</table>'; };
     var urgent=T('urgent'), important=T('important'), minor=T('minor'), qs=T('question'), facts=T('fact'), dec=T('decision'), mca=T('mca'), legal=T('legal'), scope=T('scope'), pos=T('positive'), email=T('email'), check=T('check'), plan=T('plan'), files=T('file'), corr=T('corrected'), outs=T('outstanding'), unans=T('unanswered');
-    var secs=[['sum','Summary'],['since','Since Stage 1'],['plan','Action plan'],['urg','Urgent actions'],['q','Record queries'],['gen','General audit'],['mca','MCA and DoLS'],['pos','Current position'],['mail','Cover email']].filter(function(s){
+    var secs=[['sum','Summary'],['since','Since Stage 1'],['plan','Action plan'],['urg','Urgent actions'],['q','Queries'],['gen','General audit'],['mca','MCA and DoLS'],['pos','Current position'],['mail','Cover email']].filter(function(s){
       return {sum:1,since:corr.length+outs.length+unans.length,plan:plan.length,urg:urgent.length,q:qs.length,gen:important.length+minor.length,mca:dec.length+mca.length+legal.length,pos:facts.length,mail:email.length}[s[0]]; });
     var h='<div class="rep"><div class="crumbs"><a onclick="history.back()">‹ Back</a></div><h1>Care record audit</h1><div class="sub">'+esc(a.name)+(a.room?' · Room '+esc(a.room):'')+' · '+esc(a.home||'')+' · '+esc(a.stage||'')+' · requested '+esc(a.requested_on)+'</div>';
     var ready = a.status!=='requested' && a.status!=='in progress';
@@ -1347,7 +1365,7 @@ function auditFullHtml(a, id){
     if (scope.length) h+='<div class="scope">'+scope.map(function(i){ return '<div><b>'+esc(i.text)+'</b>'+esc(i.area)+'</div>'; }).join('')+'</div>';
     if (a.summary) h+='<div class="card" style="margin-top:10px">'+esc(a.summary)+'</div>';
     if (pos.length) h+='<h3>Good practice</h3><div class="card"><ul style="margin:0;padding-left:18px">'+pos.map(function(i){ return '<li>'+esc(i.text)+'</li>'; }).join('')+'</ul></div>';
-    h+='<div class="sub" style="margin-top:10px">'+urgent.length+' urgent · '+important.length+' important · '+minor.length+' minor · '+qs.length+' record queries · '+mca.length+' MCA findings</div>';
+    h+='<div class="sub" style="margin-top:10px">'+urgent.length+' urgent · '+important.length+' important · '+minor.length+' minor · '+qs.length+' queries · '+mca.length+' MCA findings</div>';
     if (corr.length||outs.length||unans.length){ h+='<h2 id="au_since">Since Stage 1</h2>';
       if (corr.length) h+='<h3>Corrected ('+corr.length+')</h3><table><tr><th>Stage 1 finding</th><th>How</th></tr>'+corr.map(function(i){ return '<tr><td>'+esc(i.text)+'</td><td>'+esc(i.evidence||'')+'</td></tr>'; }).join('')+'</table>';
       if (outs.length) h+='<h3>Outstanding ('+outs.length+')</h3>'+find(outs);
@@ -1360,7 +1378,7 @@ function auditFullHtml(a, id){
         return '<div class="card qcard" style="margin-bottom:8px"><div class="sub">'+(ix+1)+'. '+esc(q.area)+'</div>'+(q.evidence?'<div class="sub" style="margin:4px 0">Conflicting sources: '+esc(q.evidence)+'</div>':'')+'<b style="font-weight:500">'+esc(q.text)+'</b>'+(q.owner?'<div class="sub">Responsible: '+esc(q.owner)+(q.action?' · Evidence needed: '+esc(q.action):'')+'</div>':'')+
           '<textarea class="qa" data-id="'+esc(q.item_id)+'" placeholder="Response">'+esc(q.answer||'')+'</textarea>'+(q.answered_by?'<div class="sub">Answered by '+esc(q.answered_by)+' · '+esc(q.answered_on)+'</div>':'')+'</div>'; };
       var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); }), doneQ=qs.filter(function(q){ return String(q.answer||'').trim(); }); openQ.sort(function(x,y){ return (isMedQ(y)?1:0)-(isMedQ(x)?1:0); });
-      h+='<h2 id="au_q">Record queries ('+doneQ.length+' of '+qs.length+' complete)</h2>';
+      h+='<h2 id="au_q">Queries ('+doneQ.length+' of '+qs.length+' complete)</h2>';
       h+='<div class="actions noprint" style="margin-bottom:10px"><a class="btn primary" onclick="nav(\'#/resident/'+a.resident_id+'/questions\')">Respond on the resident page</a></div>';
       if (openQ.length) h+=openQ.map(qcard).join('')+'<div class="actions noprint qbar"><button class="primary" onclick="submitAnswers(\''+a.audit_id+'\')">Submit answers</button>'+(!/Stage 2/.test(a.stage||'')&&!a.next?'<button onclick="askStage2(\''+a.audit_id+'\')">Request follow-up review</button>':'')+'</div>';
       else h+='<div class="card" style="margin-bottom:8px">All queries answered.</div>';
@@ -1426,12 +1444,12 @@ function auditChecklist(a){
   if (stage2 && outs.length) h+=step('Still to put right', 'From the first audit.')+list(outs);
   if (stage2 && plan.length) h+=step('Action plan', 'In this order.')+list(plan);
   if (qs.length){
-    h+=step('Record queries', openQ.length?'Two or more records in PCS disagree. Correct PCS so they agree, then press Done. The next review checks PCS again, and anything still wrong comes back.':'All marked done.');
+    h+=step('Queries', openQ.length?'Two or more records in PCS disagree. Correct PCS so they agree, then press Done. The next review checks PCS again, and anything still wrong comes back.':'All marked done.');
     var k=0; h+=qs.map(function(q){ return ckQ(q, ++k); }).join('');
-    h+='<div class="actions noprint qbar"><span class="sub">'+(openQ.length?openQ.length+' record '+(openQ.length===1?'query':'queries')+' to correct in PCS':'All record queries marked done.')+'</span></div>';
+    h+='<div class="actions noprint qbar"><span class="sub">'+(openQ.length?openQ.length+' record '+(openQ.length===1?'query':'queries')+' to correct in PCS':'All queries marked done.')+'</span></div>';
   }
   if (!stage2){
-    h+=step('Full audit', a.next ? '' : (openQ.length ? 'Runs overnight once the record queries are marked done (or after 7 days).' : 'Scheduled for the overnight run.'));
+    h+=step('Full audit', a.next ? '' : (openQ.length ? 'Runs overnight once the queries are marked done (or after 7 days).' : 'Scheduled for the overnight run.'));
     h+='<div class="card">'+(a.next ? esc(a.next.stage||'Full audit')+': '+(/requested|in progress/.test(a.next.status)?'scheduled for tonight.':'<a onclick="nav(\'#/audit/'+a.next.audit_id+'\')">ready – open it</a>') :
       (openQ.length ? openQ.length+' record '+(openQ.length===1?'query':'queries')+' still to correct. <a onclick="askStage2(\''+a.audit_id+'\')">Run it now anyway</a>' : 'Scheduled for tonight.'))+'</div>';
   }
