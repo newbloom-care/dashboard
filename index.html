@@ -281,6 +281,32 @@
 .rfbar{margin:6px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 body.updating #app{opacity:.55;transition:opacity .2s}
 body.updating::after{content:'Updating…';position:fixed;top:76px;left:50%;transform:translateX(-50%);background:var(--ink,#222);color:#fff;font-size:13px;padding:6px 14px;border-radius:20px;z-index:50}
+.rfl{margin-top:10px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px;max-width:560px}.rfl.done{color:var(--muted,#666)}
+.rfsteps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:8px}.rfs{color:var(--muted,#888)}.rfs.on{color:inherit;font-weight:600}.rfs.ok{color:#2e7d32}.rfa{color:var(--muted,#aaa)}
+.rfbarw{height:6px;border-radius:3px;background:var(--line,#e5e5e5);overflow:hidden;margin-bottom:8px}.rfbarw i{display:block;height:100%;background:#2f6f5e;border-radius:3px;transition:width .8s}
+#askTab{position:fixed;right:0;top:50%;transform:translateY(-50%) rotate(180deg);writing-mode:vertical-rl;z-index:60;background:var(--ink,#1b1f1c);color:#fff;border:0;border-radius:0 10px 10px 0;padding:16px 9px;font:600 13px var(--text);letter-spacing:.3px;cursor:pointer;box-shadow:0 6px 20px -8px rgba(0,0,0,.4);transition:padding .15s}
+#askTab:hover{padding-right:13px}#askTab.hide{display:none}
+#askDrawer{position:fixed;top:0;right:0;height:100vh;width:420px;max-width:100vw;z-index:70;background:var(--paper,#fbfbf8);border-left:1px solid var(--hair,#dfe2db);box-shadow:-18px 0 40px -24px rgba(0,0,0,.35);display:flex;flex-direction:column;transform:translateX(105%);transition:transform .22s ease}
+#askDrawer.open{transform:none}
+.akh{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 18px 10px}.akt{font-weight:650;font-size:17px}.aks{color:var(--mute,#878d87);font-size:12.5px;margin-top:2px}
+.akx{border:0;background:none;font-size:24px;line-height:1;color:var(--ink2,#4f5550);cursor:pointer;padding:2px 6px;border-radius:6px}.akx:hover{background:rgba(0,0,0,.06)}
+.akscope{display:flex;align-items:center;gap:8px;padding:0 18px 12px;border-bottom:1px solid var(--hair,#dfe2db);font-size:13px;color:var(--mute,#878d87)}
+.akscope select{flex:1;font:inherit;color:var(--ink,#1b1f1c);padding:6px 8px;border:1px solid var(--hair,#dfe2db);border-radius:8px;background:#fff}
+.aklog{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.akm{max-width:88%;padding:9px 12px;border-radius:14px;line-height:1.5;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
+.akm.me{align-self:flex-end;background:var(--ink,#1b1f1c);color:#fff;border-bottom-right-radius:4px}
+.akm.ai{align-self:flex-start;background:#fff;border:1px solid var(--hair,#dfe2db);border-bottom-left-radius:4px}
+.akm.wait{align-self:flex-start;color:var(--mute,#878d87);font-size:13px}.akm.err{align-self:flex-start;color:var(--urgent);border:1px solid rgba(217,45,32,.3);background:#fff}
+.akn{margin-top:6px;font-size:11.5px;color:var(--mute,#878d87)}
+.akdots i{display:inline-block;width:5px;height:5px;margin-right:3px;border-radius:50%;background:currentColor;animation:akb 1s infinite}.akdots i:nth-child(2){animation-delay:.15s}.akdots i:nth-child(3){animation-delay:.3s}
+@keyframes akb{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.akideas{padding:0 18px 10px;display:flex;flex-direction:column;gap:6px}.akideas button{text-align:left;font:inherit;font-size:13px;padding:8px 11px;border:1px solid var(--hair,#dfe2db);border-radius:10px;background:#fff;cursor:pointer;color:var(--ink2,#4f5550)}.akideas button:hover{border-color:var(--ink2,#4f5550)}
+.akin{display:flex;align-items:flex-end;gap:8px;margin:0 14px;padding:8px 8px 8px 12px;border:1px solid var(--hair,#dfe2db);border-radius:14px;background:#fff}
+.akin textarea{flex:1;border:0;outline:0;resize:none;font:inherit;font-size:14px;line-height:1.45;max-height:140px;background:transparent;padding:4px 0}
+.aksend{width:32px;height:32px;flex:none;border:0;border-radius:50%;background:var(--ink,#1b1f1c);color:#fff;font-size:16px;cursor:pointer}.aksend:disabled{opacity:.35;cursor:default}
+.akfoot{font-size:11.5px;color:var(--mute,#878d87);text-align:center;padding:8px 18px 14px}
+@media (prefers-reduced-motion:reduce){#askDrawer{transition:none}}
+@media print{#askTab,#askDrawer{display:none}}
 </style>
 </head>
 <body>
@@ -294,7 +320,7 @@ body.updating::after{content:'Updating…';position:fixed;top:76px;left:50%;tran
     <a id="i_forms" onclick="nav('#/forms')">Daily checks</a>
     <a id="i_res" onclick="nav('#/residents')">Residents</a>
     <a id="i_people" onclick="nav('#/managers')" style="display:none">Managers</a>   <!-- in the name menu; kept so old code finds it -->
-    <a id="i_ask" onclick="nav('#/ask')">Ask PCS</a>
+    <a id="i_ask" onclick="askOpen()">Ask PCS</a>
   </nav>
   <div class="tright noprint">
     <div class="search"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
@@ -478,6 +504,7 @@ function route(){
   hideSearch();
   ROUTE=(location.hash.replace(/^#\/?/,'')||'').split('/').filter(Boolean).map(function(x){ try{ return decodeURIComponent(x); }catch(e){ return x; } });
   var v=ROUTE[0]||'';
+  try{ if(TOKEN && HOMES && HOMES.length) askMount(); }catch(e){}
   if (!v) { if (ME.role!=='admin' && HOMES.length===1) return nav('#/branch/'+HOMES[0].home_id+'/overview'); navBar('group'); return groupView(); }
   navBar(v==='branch'?'branch':'');
   if (v==='branch') return branchView(ROUTE[1], ROUTE[2]||'overview', ROUTE[3]);
@@ -492,7 +519,7 @@ function route(){
   if (v==='list') return listView(ROUTE[1]);
   if (v==='managers') return managersView();
   if (v==='status') return statusView();
-  if (v==='ask') return askView(ROUTE[1]);
+  if (v==='ask') { askOpen(); return history.back(); }
   if (v==='settings') return settingsView();
   if (v==='password') return passwordView();
   nav('#/');
@@ -640,13 +667,43 @@ function todoRender(f){
 function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.status==='signed out'?badge('urgent','PCS session expired'):p.status==='cookies'?badge('urgent','PCS refusing pages (cookies)'):badge('action',p.status==='unknown'?'PCS connection not yet reported':'PCS connection inactive');
   return '<span title="'+esc(p.text||'')+'">'+b+'</span>'+(p.status!=='unknown'?' <span class="sub">'+esc(p.at||'')+'</span>':''); }
 // "Read and review now": where the request stands
-function reqText(q){ if(!q) return '';
-  return q.state==='reading'?'Requested '+esc(q.at)+' UK. The PCS tab on the reading computer starts the read within a minute or two (from 07:00 UK).'
-    :q.state==='reviewing'?'Read done. The AI review starts at the next hourly check (23 minutes past each hour, 07:00 to 22:00 UK) and takes about 15 minutes.'
-    :'Read and reviewed after your request of '+esc(q.at)+'.'; }
+function reqText(q){ return ''; }   // replaced by the live panel below (6 Dec 2026)
+// "Read and review now" (6 Dec 2026): when the branch was last reviewed, and after a request a live panel with
+// each stage and a countdown to when the review should be finished. Times are shown in the viewer's own time.
+var RF={timer:null,tick:null,id:'',p:null,skew:0};
+var UKF=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hour12:false});
+function ukHM(ms){ var s=UKF.format(new Date(ms)).split(':'); return [Number(s[0]),Number(s[1])]; }
+function nextCheckMs(ms){ var t=Math.ceil((ms+1)/60000)*60000; for(var i=0;i<1700;i++,t+=60000){ var hm=ukHM(t); if(hm[1]===2&&hm[0]>=7&&hm[0]<=22) return t; } return ms+3600000; }
+function hm(ms){ return new Date(ms).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+function dayHm(iso){ if(!iso) return 'never'; var d=new Date(iso), t=new Date(); var same=d.toDateString()===t.toDateString(); return (same?'today':d.toLocaleDateString([], {weekday:'short',day:'numeric',month:'short'}))+' at '+hm(d.getTime()); }
+function rfInit(id){ if(RF.timer){ clearInterval(RF.timer); RF.timer=null; } if(RF.tick){ clearInterval(RF.tick); RF.tick=null; } RF.id=id; RF.p=null; rfPoll(); }
+function rfPoll(){ var id=RF.id; if(!$('rfLive')){ rfStop(); return; }
+  call('refreshProgress', id).then(function(p){ if(RF.id!==id) return; RF.p=p; RF.skew=new Date(p.now).getTime()-Date.now();
+    if($('rfLast')) $('rfLast').textContent='Last reviewed '+dayHm(p.reviewed_iso);
+    var open=p.request&&p.request.state!=='done';
+    if(open){ if($('rfBtn')) $('rfBtn').disabled=true; if(!RF.timer) RF.timer=setInterval(rfPoll,20000); if(!RF.tick) RF.tick=setInterval(rfDraw,1000); }
+    else { if(RF.timer){ clearInterval(RF.timer); RF.timer=null; } if(RF.tick){ clearInterval(RF.tick); RF.tick=null; } if($('rfBtn')) $('rfBtn').disabled=false; }
+    rfDraw(); }).catch(function(){}); }
+function rfStop(){ if(RF.timer) clearInterval(RF.timer); if(RF.tick) clearInterval(RF.tick); RF.timer=RF.tick=null; }
+function rfDraw(){ var el=$('rfLive'), p=RF.p; if(!el){ rfStop(); return; } if(!p||!p.request){ el.innerHTML=''; return; }
+  var q=p.request, now=Date.now()+RF.skew, asked=new Date(q.at_iso).getTime();
+  if(q.state==='done'){ el.innerHTML='<div class="rfl done">Done. Read and reviewed after the request at '+hm(asked)+'.</div>'; return; }
+  var res=p.residents||40, readEnd, stage, note='';
+  if(q.state==='reading'){
+    if(p.reading){ var left=Math.max(0,(p.reading.total||res)-(p.reading.done||0)); readEnd=now+30000+left*5000; stage=1; note='Reading PCS: '+(p.reading.done||0)+' of '+(p.reading.total||res)+' residents';
+    } else if(p.pcs!=='ok'){ readEnd=now+res*5000+120000; stage=1; note='Waiting: PCS needs signing in on the reading computer';
+    } else { var hmn=ukHM(now), wait=hmn[0]<7?(((7-hmn[0])*60-hmn[1])*60000):0; readEnd=now+wait+(p.queue_ahead||0)*240000+90000+res*5000; stage=1;
+      note=wait?'Waiting: reads on request start at 07:00 UK':p.queue_ahead?'Waiting: '+p.queue_ahead+' branch'+(p.queue_ahead>1?'es':'')+' ahead in the reading queue':'Starting the read'; }
+  } else { readEnd=p.read_finished_iso?new Date(p.read_finished_iso).getTime():now; }
+  var revStart=nextCheckMs(Math.max(readEnd, q.state==='reviewing'?new Date(p.read_finished_iso||now).getTime():readEnd)), revEnd=revStart+15*60000;
+  if(q.state==='reviewing'){ if(now<revStart){ stage=2; note='Read done. The AI review starts at '+hm(revStart); } else { stage=3; note='AI review in progress'; if(now>revEnd) revEnd=now+3*60000; } }
+  var total=Math.max(60000,revEnd-asked), pct=Math.min(98,Math.max(3,Math.round(100*(now-asked)/total))), mins=Math.max(1,Math.ceil((revEnd-now)/60000));
+  var steps=['Read PCS','Wait for review','AI review'].map(function(s,i){ var n=i+1; return '<span class="rfs '+(n<stage?'ok':n===stage?'on':'')+'">'+(n<stage?'✓ ':'')+s+'</span>'; }).join('<span class="rfa">›</span>');
+  el.innerHTML='<div class="rfl"><div class="rfsteps">'+steps+'</div><div class="rfbarw"><i style="width:'+pct+'%"></i></div>'+
+    '<div><b>About '+mins+' min left</b> <span class="sub">· ready around '+hm(revEnd)+' · '+esc(note)+'</span></div></div>'; }
 function refreshBranch(id){ var b=$('rfBtn'); if(b){ b.disabled=true; b.textContent='Requesting…'; }
-  call('requestRefresh', id).then(function(q){ if(b) b.textContent='Read and review now'; if($('rfState')) $('rfState').innerHTML=reqText(q); toast('Read requested'); })
-    .catch(function(e){ if(b){ b.disabled=false; b.textContent='Read and review now'; } if($('rfState')) $('rfState').textContent=String(e&&e.message||e); }); }
+  call('requestRefresh', id).then(function(){ if(b) b.textContent='Read and review now'; toast('Read and review requested'); rfInit(id); })
+    .catch(function(e){ if(b){ b.disabled=false; b.textContent='Read and review now'; } if($('rfLive')) $('rfLive').textContent=String(e&&e.message||e); }); }
 function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not read yet</span>';
   var b=!r.fresh?badge('action','Sync overdue'):r.status==='signed out'?badge('action','PCS session expired'):r.status==='ok'?badge('good','Up to date'):badge('watch','Partial sync');
   var rv=r.review_state==='ok'?badge('good','Reviewed today')+' <span class="sub">'+esc((r.review_when||'').split(', ')[1]||'')+'</span>'
@@ -657,7 +714,7 @@ function runText(r){ if(!r||r.status==='never') return '<span class="sub">Not re
 // ======================================================================
 // Branch: overview · alerts · residents · reviews · registers · daily forms · audits · handover
 // ======================================================================
-var MAIN_SECS=['overview','questions','residents','audits','ask'];
+var MAIN_SECS=['overview','questions','residents','audits'];
 var SECTIONS=[['overview','Overview'],['alerts','Alerts'],['questions','Record queries'],['residents','Residents'],['reviews','Reviews due'],['registers','Registers'],['forms','Daily checks'],['audits','Audits'],['verification','Verification'],['governance','Monthly governance'],['handover','Handover sheet'],['ask','Ask PCS']];
 function fetchBranch(id, fresh){
   var c=BR[id]; if (c && !fresh && Date.now()-c.t<90000) return Promise.resolve(c.d);
@@ -676,10 +733,11 @@ function restoreAvatars(id){ var m=sget('av:'+id); if(m) Object.keys(m).forEach(
 function loadAvatars(id){ call('getAvatars', id).then(function(m){ sput('av:'+id, m); var any=false; Object.keys(m).forEach(function(k){ if(AV[k]!==m[k]){ AV[k]=m[k]; any=true; } }); if(any && ROUTE[1]===id && /residents|overview|alerts|handover/.test(ROUTE[2]||'overview')) branchView(id, ROUTE[2]||'overview', ROUTE[3], true); }).catch(function(){}); }
 function branchView(id, sec, sub, quiet){
   var render=function(d){
+    askCtx(d.home.home_id, '', '', d.home.name);
     var nq=0; Object.keys(d.questions||{}).forEach(function(x){ nq+=d.questions[x]; });
     var k=d.kpi, counts={alerts:d.findings.length, questions:nq, residents:k.residents, reviews:k.reviews_overdue+k.reviews_due, registers:d.registers.length+k.in_hospital, audits:d.audits.length};
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+esc(d.home.name)+'</div>'+
-      '<h1>'+esc(d.home.name)+'</h1>'+(ME.role==='admin'||ME.role==='owner'?'<div class="rfbar noprint"><button class="btn" id="rfBtn" onclick="refreshBranch(\''+d.home.home_id+'\')"'+(d.run&&d.run.request&&d.run.request.state!=='done'?' disabled':'')+'>Read and review now</button> <span class="sub" id="rfState">'+reqText(d.run&&d.run.request)+'</span></div>':'')+'<div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
+      '<h1>'+esc(d.home.name)+'</h1>'+(ME.role==='admin'||ME.role==='owner'?'<div class="rfbar noprint"><button class="btn" id="rfBtn" onclick="refreshBranch(\''+d.home.home_id+'\')"'+(d.run&&d.run.request&&d.run.request.state!=='done'?' disabled':'')+'>Read and review now</button> <span class="sub" id="rfLast">Last reviewed '+esc(d.run&&d.run.review_when?d.run.review_when+' UK':'never')+'</span><div id="rfLive"></div></div>'+(setTimeout(rfInit.bind(null,d.home.home_id),60)&&''):'')+'<div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
     var tabA=function(s){ return '<a class="'+(s[0]===sec?'on':'')+'" onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]?'<span class="c">'+counts[s[0]]+'</span>':'')+'</a>'; };
     var main=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])>=0 && (s[0]!=='questions'||nq||sec==='questions'); }), more=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])<0; });
     var inMore=more.filter(function(s){ return s[0]===sec; })[0];
@@ -951,13 +1009,13 @@ document.addEventListener('mouseover', function(e){ var t=e.target.closest && e.
   var m=t.getAttribute('onclick').match(/#\/resident\/([^\/'"]+)/); if(m && !RES_P[m[1]] && !sget('res:'+m[1]) && TOKEN) getRes(m[1]).catch(function(){}); });
 function drawResident(id, tab, d){
   (function(d){
-    var r=d.resident; if (r.avatar) AV[id]=r.avatar;
+    var r=d.resident; if (r.avatar) AV[id]=r.avatar; askCtx(r.home_id, id, (r.name||r.initials||'')+' (room '+r.room+')', r.home);
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+'<a onclick="nav(\'#/branch/'+r.home_id+'/residents\')">'+esc(r.home)+'</a><span>›</span>'+esc(r.name)+'</div>';
     h+='<div style="display:flex;gap:18px;align-items:center;margin-top:6px">'+avatar(id, r.name, 84)+'<div><h1>'+esc(r.name)+'</h1><div class="sub">Room '+esc(r.room)+(r.age?' · '+r.age+' years':'')+(r.admitted?' · admitted '+esc(r.admitted):'')+(r.eol?' · '+esc(r.eol):'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
       '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><button class="primary" style="padding:6px 14px" onclick="askAudit(\''+id+'\')" data-tip="Puts this resident at the front of tonight\'s audit list">Audit next</button><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
-    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['falls','Falls and behaviour'+((d.falls||[]).length+(d.behaviour||[]).length?' ('+((d.falls||[]).length+(d.behaviour||[]).length)+')':'')],['profile','Clinical profile'],['records','Registers & audits'],['ask','Ask PCS']]);
+    var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Record queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['falls','Falls and behaviour'+((d.falls||[]).length+(d.behaviour||[]).length?' ('+((d.falls||[]).length+(d.behaviour||[]).length)+')':'')],['profile','Clinical profile'],['records','Registers & audits']]);
     h+='<div class="tabs">'+tabs.map(function(t){ return '<a class="'+(t[0]===tab?'on':'')+'" onclick="nav(\'#/resident/'+id+'/'+t[0]+'\')">'+t[1]+'</a>'; }).join('')+'</div>';
     if (tab==='today'){
       var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
@@ -1145,8 +1203,10 @@ function askHtml(homeId, resId, label){
     '<div id="askLog"></div><div style="display:flex;gap:10px;align-items:flex-end;margin-top:10px"><textarea id="askQ" rows="2" style="flex:1;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line,#ccd);border-radius:6px" placeholder="'+(resId?'For example: How much did they drink yesterday, and who recorded it?':'For example: Who refused personal care yesterday?')+'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askSend(\''+homeId+'\',\''+resId+'\');}"></textarea>'+
     '<button class="primary" id="askBtn" style="padding:10px 18px" onclick="askSend(\''+homeId+'\',\''+resId+'\')">Ask</button></div></div>';
 }
-function askDraw(k){ var el=$('askLog'); if(!el) return; var h=ASKH[k]||[];
-  el.innerHTML=h.map(function(m){ return '<div style="margin:0 0 12px;'+(m.role==='user'?'font-weight:500':'')+'"><div class="sub" style="font-size:12px;margin-bottom:2px">'+(m.role==='user'?'You':m.role==='error'?'Not answered':'From the PCS records'+(m.note?' · '+esc(m.note):''))+'</div><div style="white-space:pre-wrap;line-height:1.5'+(m.role==='error'?';color:var(--urgent)':'')+'">'+esc(m.text).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')+'</div></div>'; }).join(''); }
+function askDraw(k){ var el=$('askLog'); if(!el) return; var h=ASKH[k]||[]; var ideas=document.querySelector('#askDrawer .akideas'); if(ideas&&h.length) ideas.remove();
+  el.innerHTML=h.map(function(m){ if(m.role==='user') return '<div class="akm me">'+esc(m.text)+'</div>';
+    return '<div class="akm '+(m.role==='error'?'err':m.pending?'wait':'ai')+'">'+(m.pending?'<span class="akdots"><i></i><i></i><i></i></span> ':'')+esc(m.text).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')+(m.note?'<div class="akn">'+esc(m.note)+'</div>':'')+'</div>'; }).join('');
+  el.scrollTop=el.scrollHeight; }
 function askSend(homeId, resId){
   var q=$('askQ'), b=$('askBtn'), t=(q&&q.value||'').trim(); if(!t||b.disabled) return;
   var k=homeId+'|'+resId, h=ASKH[k]=ASKH[k]||[];
@@ -1156,6 +1216,30 @@ function askSend(homeId, resId){
     .catch(function(e){ h.pop(); h.push({role:'error',text:(e&&e.message)||String(e)}); })
     .then(function(){ var bb=$('askBtn'); if(bb) bb.disabled=false; askDraw(k); });
 }
+// ---------- Ask PCS side panel (6 Dec 2026) ----------
+// A label on the right edge opens a panel that slides in from the right, on every page. It asks about the branch or
+// resident you are looking at (or the branch picked in the panel). Answers come only from PCS.
+var ASKC={home:'',res:'',label:'',homeName:''};
+function askCtx(home,res,label,homeName){ ASKC={home:home,res:res||'',label:label||'',homeName:homeName||''}; if($('askDrawer')&&$('askDrawer').classList.contains('open')) askPanel(); }
+function askMount(){ if($('askTab')) return; var t=document.createElement('button'); t.id='askTab'; t.className='noprint'; t.textContent='Ask PCS'; t.onclick=askOpen; document.body.appendChild(t);
+  var d=document.createElement('aside'); d.id='askDrawer'; d.className='noprint'; d.setAttribute('aria-label','Ask PCS'); document.body.appendChild(d);
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') askClose(); }); }
+function askOpen(){ askMount(); if(!ASKC.home){ var h0=HOMES.filter(function(x){ return x.home_id===sget('askHome'); })[0]||HOMES[0]; if(h0) ASKC={home:h0.home_id,res:'',label:'',homeName:h0.name}; }
+  askPanel(); $('askDrawer').classList.add('open'); $('askTab').classList.add('hide'); setTimeout(function(){ var q=$('askQ'); if(q) q.focus(); },250); }
+function askClose(){ var d=$('askDrawer'); if(!d) return; d.classList.remove('open'); $('askTab').classList.remove('hide'); }
+function askScope(v){ if(v==='res') return askPanel(); var h=HOMES.filter(function(x){ return x.home_id===v; })[0]; if(!h) return; sput('askHome',h.home_id); ASKC={home:h.home_id,res:'',label:'',homeName:h.name}; askPanel(); }
+function askPanel(){ var d=$('askDrawer'); if(!d) return; var k=ASKC.home+'|'+ASKC.res, h=ASKH[k]||[];
+  var opts=(ASKC.res?'<option value="res" selected>'+esc(ASKC.label)+' ('+esc(ASKC.homeName)+')</option>':'')+HOMES.map(function(x){ return '<option value="'+x.home_id+'"'+(!ASKC.res&&x.home_id===ASKC.home?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('');
+  var ideas=ASKC.res?['How much did they drink yesterday?','Any falls in the last month?','When was the care plan last reviewed?']:['Who refused personal care yesterday?','Any falls in the last 24 hours?','Which residents drank under target yesterday?'];
+  d.innerHTML='<div class="akh"><div><div class="akt">Ask PCS</div><div class="aks">Answers only from PCS records</div></div><button class="akx" onclick="askClose()" aria-label="Close">×</button></div>'+
+    '<div class="akscope"><span>About</span><select onchange="askScope(this.value)">'+opts+'</select></div>'+
+    '<div class="aklog" id="askLog"></div>'+
+    (h.length?'':'<div class="akideas">'+ideas.map(function(q){ return '<button onclick="askIdea(this)">'+esc(q)+'</button>'; }).join('')+'</div>')+
+    '<div class="akin"><textarea id="askQ" rows="1" placeholder="Ask about '+esc(ASKC.res?ASKC.label:ASKC.homeName)+'…" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,140)+\'px\'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askSend(\''+ASKC.home+'\',\''+ASKC.res+'\');}"></textarea>'+
+    '<button class="aksend" id="askBtn" aria-label="Send" onclick="askSend(\''+ASKC.home+'\',\''+ASKC.res+'\')">↑</button></div>'+
+    '<div class="akfoot">Check PCS before acting on an answer.</div>';
+  askDraw(k); }
+function askIdea(b){ var q=$('askQ'); if(q){ q.value=b.textContent; askSend(ASKC.home,ASKC.res); } }
 function askView(homeId){
   var hs=HOMES.slice(); homeId=homeId||sget('askHome')||(hs[0]&&hs[0].home_id); var h0=hs.filter(function(x){ return x.home_id===homeId; })[0]||hs[0];
   if(!h0){ $('app').innerHTML='<h1>Ask PCS</h1><p class="empty">No branches.</p>'; return; }
