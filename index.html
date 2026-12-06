@@ -696,7 +696,10 @@ function bOverview(d){
   var k=d.kpi, id=d.home.home_id;
   var h='<div class="tiles two-t" style="margin-top:0">'+tile(k.urgent,'Urgent','Today, before anything else',{colour:k.urgent?'var(--urgent)':'',go:'#/branch/'+id+'/alerts/urgent'})+
     tile(k.action,'Action required',k.reviews_overdue?k.reviews_overdue+(k.reviews_overdue==1?' review':' reviews')+' overdue':'Within a few days',{go:'#/branch/'+id+'/alerts/action'})+'</div>';
-  var list=d.findings.slice().sort(function(a,b){ return (RANK[a.level]-RANK[b.level]) || (b.overdue_days-a.overdue_days); });
+  // 6 Dec: most recent first. Anything first seen in the last 24 hours goes at the top; older and overdue items below.
+  var isNew24=function(a){ return a.first_seen_ms && Date.now()-a.first_seen_ms<=86400000; };
+  var all=d.findings.slice().sort(function(a,b){ return (RANK[a.level]-RANK[b.level]) || ((b.first_seen_ms||0)-(a.first_seen_ms||0)); });
+  var fresh24=all.filter(isNew24), list=all.filter(function(a){ return !isNew24(a); });
   var grp=function(l){ return list.filter(function(a){ return a.level===l; }); }, sec=function(title, sub, items, byRes){ if(!items.length) return ''; var body;
     if (byRes && items.length>8){ var g={}, order=[]; items.forEach(function(a){ var k=a.resident_id||'home'; if(!g[k]){ g[k]=[]; order.push(k); } g[k].push(a); });
       order.sort(function(x,y){ return g[y].length-g[x].length; });
@@ -704,7 +707,8 @@ function bOverview(d){
     } else body=items.map(function(a){ return alertHtml(a); }).join('');
     return '<h2>'+title+' <span class="sub" style="font-weight:400">'+sub+'</span></h2>'+body; };
   h+='<div class="sub" style="margin:18px 0 0">Today\'s action plan for '+esc(d.home.name)+'. Work down the page. Press Done on each item once it is dealt with and recorded in PCS; the next review checks PCS and brings back anything still open.</div>';
-  h+=list.length?sec('1. Urgent','today, before anything else',grp('urgent'))+sec('2. Action required','within a few days',grp('action'),true)+sec('Monitor','no action yet, keep an eye on these',grp('watch'),true):'<h2>Alerts</h2><div class="card sub">Nothing open for this branch.</div>';
+  h+=fresh24.length?sec('New in the last 24 hours',fresh24.length+' from the latest review, urgent first',fresh24):'<h2>New in the last 24 hours</h2><div class="card sub">Nothing new since yesterday\'s review.</div>';
+  h+=list.length?'<h2 style="margin-top:28px">Still open from earlier</h2>'+sec('Urgent','today, before anything else',grp('urgent'))+sec('Action required','within a few days',grp('action'),true)+sec('Monitor','no action yet, keep an eye on these',grp('watch'),true):'';
   var q=d.questions||{}, qr=d.residents.filter(function(r){ return q[r.resident_id]; }).sort(function(a,b){ return q[b.resident_id]-q[a.resident_id]; });
   if (qr.length) h+='<h2>3. Records to correct in PCS <span class="sub" style="font-weight:400">'+qr.length+' resident'+(qr.length===1?'':'s')+', where two records disagree</span></h2><div class="card clar">'+qr.slice(0,6).map(function(r){
     return '<a onclick="nav(\'#/resident/'+r.resident_id+'/questions\')"><span>'+esc(r.name)+' <span class="sub">Room '+esc(r.room)+'</span></span><span class="pip">'+q[r.resident_id]+'</span></a>'; }).join('')+(qr.length>6?'<a onclick="nav(\'#/branch/'+id+'/questions\')" class="sub">All '+qr.length+' ›</a>':'')+'</div>';
@@ -909,7 +913,7 @@ function listView(kind){
     h+='<div class="chips">'+Object.keys(LISTS).map(function(k){ return '<a class="'+(k===kind?'on':'')+'" onclick="nav(\'#/list/'+k+'\')">'+esc(LISTS[k].replace(' – all branches',''))+'</a>'; }).join('')+'</div>';
     var body='', n=0;
     if (/^(urgent|action|watch|overdue)$/.test(kind)){
-      all.forEach(function(d){ var f=d.findings.filter(function(a){ return kind==='overdue' ? a.overdue_days>0 : a.level===kind; });
+      all.forEach(function(d){ var f=d.findings.filter(function(a){ return kind==='overdue' ? a.overdue_days>0 : a.level===kind; }).sort(function(a,b){ return (b.first_seen_ms||0)-(a.first_seen_ms||0); });
         if(!f.length) return; n+=f.length;
         body+='<h2><a onclick="nav(\'#/branch/'+d.home.home_id+'/alerts\')">'+esc(d.home.name)+'</a> ('+f.length+')</h2>'+f.map(function(a){ a.home_id=d.home.home_id; return alertHtml(a); }).join(''); });
     } else {
@@ -969,10 +973,18 @@ function drawResident(id, tab, d){
     } else if (tab==='ask'){
       h+=askHtml(r.home_id, id, 'Room '+r.room);
     } else if (tab==='falls'){
-      var fl=d.falls||[], bh=d.behaviour||[], n30=function(l){ return l.filter(function(x){ return x.days<=30; }).length; };
-      h+='<div class="sub" style="margin-bottom:12px">Found in the PCS care notes. Falls: '+n30(fl)+' in the last 30 days, '+fl.filter(function(x){return x.days<=90;}).length+' in the last 90 days. Challenging behaviour: '+n30(bh)+' in the last 30 days.</div>';
-      h+='<h2 style="margin-top:0">Falls</h2>'+(fl.length?'<table><tr><th>When</th><th>Where</th><th class="hide-sm">Witnessed</th><th class="hide-sm">Injury mentioned</th><th>What the note says</th></tr>'+fl.map(function(f){ return '<tr><td class="nw">'+esc(f.when)+'<div class="sub">'+esc(f.staff||'')+'</div></td><td>'+esc(f.place)+'</td><td class="hide-sm">'+esc(f.witnessed==='no'?'No':f.witnessed==='yes'?'Yes':'Not said')+'</td><td class="hide-sm">'+esc(f.injury==='yes'?'Yes':f.injury==='no'?'No':'Not said')+'</td><td>'+esc(f.text)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No falls found in the care notes in the last 6 months.</p>');
-      h+='<h2>Challenging behaviour</h2>'+(bh.length?'<table><tr><th>When</th><th>Kind</th><th>What the note says</th></tr>'+bh.map(function(b){ return '<tr><td class="nw">'+esc(b.when)+'<div class="sub">'+esc(b.staff||'')+'</div></td><td>'+esc(b.kind==='physical'?'Physical':'Verbal')+'</td><td>'+esc(b.text)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No verbal or physical aggression found in the care notes in the last 6 months.</p>');
+      // 6 Dec redesign: two small count cards, then one list of events, newest first (last 24 hours marked)
+      var fl=d.falls||[], bh=d.behaviour||[], within=function(l,n){ return l.filter(function(x){ return x.days<=n; }).length; };
+      var card=function(title,big,lines,last){ return '<div class="evc"><div class="evt">'+title+'</div><div class="evn">'+big+'<span> in 30 days</span></div><div class="sub">'+lines+'</div><div class="sub">'+(last?'Last: '+esc(last):'None on record')+'</div></div>'; };
+      var latest=function(l){ var s=l.slice().sort(function(a,b){ return (a.days||0)-(b.days||0); }); return s[0]&&s[0].when; };
+      var phys=bh.filter(function(b){ return b.kind==='physical'; });
+      h+='<style>.evg{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px}.evc{border:1px solid var(--line,#ddd);border-radius:10px;padding:12px 14px;background:var(--card,#fff)}.evt{font-weight:600;margin-bottom:4px}.evn{font-size:28px;font-weight:700;line-height:1.1}.evn span{font-size:13px;font-weight:400;color:var(--muted,#777);margin-left:6px}.evl td{vertical-align:top}.ev24{display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:8px;background:#fde8d8;color:#8a3b00;margin-left:6px}</style>';
+      h+='<div class="evg">'+card('Falls', within(fl,30), within(fl,90)+' in 90 days', latest(fl))+card('Challenging behaviour', within(bh,30), phys.length+' physical, '+(bh.length-phys.length)+' verbal on record', latest(bh))+'</div>';
+      var ev=fl.map(function(f){ return { days:f.days, when:f.when, staff:f.staff, kind:'Fall', what:(f.place?f.place+'. ':'')+'Witnessed: '+(f.witnessed==='yes'?'yes':f.witnessed==='no'?'no':'not said')+'. Injury: '+(f.injury==='yes'?'yes':f.injury==='no'?'no':'not said')+'.', text:f.text }; })
+        .concat(bh.map(function(b){ return { days:b.days, when:b.when, staff:b.staff, kind:b.kind==='physical'?'Physical behaviour':'Verbal behaviour', what:'', text:b.text }; }))
+        .sort(function(a,b){ return (a.days||0)-(b.days||0); });
+      h+=ev.length?'<table class="evl"><tr><th>When</th><th>What</th><th>What the note says</th></tr>'+ev.map(function(e){ return '<tr><td class="nw">'+esc(e.when)+(e.days<=1?'<span class="ev24">Last 24h</span>':'')+'<div class="sub">'+esc(e.staff||'')+'</div></td><td><b>'+esc(e.kind)+'</b>'+(e.what?'<div class="sub">'+esc(e.what)+'</div>':'')+'</td><td>'+esc(e.text)+'</td></tr>'; }).join('')+'</table>'
+        :'<p class="empty">No falls or challenging behaviour in the care notes read so far.</p>';
     } else if (tab==='trends'){
       h+='<h2 style="margin-top:0">Fluid intake by day <span class="sub" style="font-weight:400">midnight to midnight</span></h2><div class="card">'+fluidChart(d.fluid_days&&d.fluid_days.length?d.fluid_days:d.history, cw('full'))+'</div>';
       h+='<h2>Summary history</h2>'+(d.history.length?'<table><tr><th>Night</th><th>Assessments</th><th>Care plans</th><th class="hide-sm">Fluid</th><th class="hide-sm">Bowels</th><th class="hide-sm">MUST</th><th>What changed</th></tr>'+d.history.slice().reverse().map(function(s){
