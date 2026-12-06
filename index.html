@@ -687,10 +687,10 @@ function rfPoll(){ var id=RF.id; if(!$('rfLive')){ rfStop(); return; }
 function rfStop(){ if(RF.timer) clearInterval(RF.timer); if(RF.tick) clearInterval(RF.tick); RF.timer=RF.tick=null; }
 function rfDraw(){ var el=$('rfLive'), p=RF.p; if(!el){ rfStop(); return; } if(!p||!p.request){ el.innerHTML=''; return; }
   var q=p.request, now=Date.now()+RF.skew, asked=new Date(q.at_iso).getTime();
-  if(q.state==='done'){ el.innerHTML='<div class="rfl done">Done. Read and reviewed after the request at '+hm(asked)+'.</div>'; return; }
+  if(q.state==='done'){ if(now-asked>3*3600000){ el.innerHTML=''; return; } el.innerHTML='<div class="rfl done">Done. Read and reviewed after the request at '+hm(asked)+'.</div>'; return; }
   var res=p.residents||40, readEnd, stage, note='';
   if(q.state==='reading'){
-    if(p.reading){ var left=Math.max(0,(p.reading.total||res)-(p.reading.done||0)); readEnd=now+30000+left*5000; stage=1; note='Reading PCS: '+(p.reading.done||0)+' of '+(p.reading.total||res)+' residents';
+    if(p.reading){ var left=Math.max(0,(p.reading.total||res)-(p.reading.done||0)); readEnd=now+30000+left*5000; stage=1; note=(p.reading.done?'Reading PCS: '+p.reading.done+' of '+(p.reading.total||res)+' residents':'Reading PCS: getting the resident list and photos');
     } else if(p.pcs!=='ok'){ readEnd=now+res*5000+120000; stage=1; note='Waiting: PCS needs signing in on the reading computer';
     } else { var hmn=ukHM(now), wait=hmn[0]<7?(((7-hmn[0])*60-hmn[1])*60000):0; readEnd=now+wait+(p.queue_ahead||0)*240000+90000+res*5000; stage=1;
       note=wait?'Waiting: reads on request start at 07:00 UK':p.queue_ahead?'Waiting: '+p.queue_ahead+' branch'+(p.queue_ahead>1?'es':'')+' ahead in the reading queue':'Starting the read'; }
