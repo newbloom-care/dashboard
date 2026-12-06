@@ -278,7 +278,7 @@ body.updating::after{content:'Updating…';position:fixed;top:76px;left:50%;tran
     <a id="i_audits" onclick="nav('#/audits')">Audits</a>
     <a id="i_forms" onclick="nav('#/forms')">Daily checks</a>
     <a id="i_res" onclick="nav('#/residents')">Residents</a>
-    <a id="i_people" onclick="nav('#/managers')">Managers</a>
+    <a id="i_people" onclick="nav('#/managers')" style="display:none">Managers</a>   <!-- in the name menu; kept so old code finds it -->
     <a id="i_ask" onclick="nav('#/ask')">Ask PCS</a>
   </nav>
   <div class="tright noprint">
@@ -452,7 +452,7 @@ function navBar(active){
   $('mainnav').innerHTML=h; document.querySelectorAll('#top details[open]').forEach(function(d){ d.open=false; });
   ['i_home','i_clar','i_audits','i_forms','i_res','i_people','i_ask'].forEach(function(i){ var el=$(i); if(el) el.classList.remove('on'); });
   var on={group:'i_home'}[active]||{clarifications:'i_clar',audits:'i_audits',audit:'i_audits',forms:'i_forms',residents:'i_res',resident:'i_res',careplan:'i_res',managers:'i_people',list:'i_home',ask:'i_ask'}[ROUTE[0]]||''; if(on&&$(on)) $(on).classList.add('on');
-  if ($('i_people')) $('i_people').style.display = ME.role==='admin' ? '' : 'none';
+  if ($('i_people')) $('i_people').style.display = 'none';
   if ($('pvLink')) $('pvLink').style.display = ME.role==='admin' ? '' : 'none';
   if ($('setLink')) $('setLink').style.display = ME.role==='admin' ? '' : 'none';
   if ($('statLink')) $('statLink').style.display = ME.role==='admin' ? '' : 'none';
