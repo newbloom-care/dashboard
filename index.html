@@ -279,8 +279,6 @@
   }
   @media print { .rail, .side, .noprint, .tabs, .crumbs { display:none !important; } main { margin:0; padding:0; } .pagewrap { background:#fff; box-shadow:none; } body { background:#fff; } table { font-size:11px; } }
 .rfbar{margin:6px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-body.updating #app{opacity:.55;transition:opacity .2s}
-body.updating::after{content:'Updating…';position:fixed;top:76px;left:50%;transform:translateX(-50%);background:var(--ink,#222);color:#fff;font-size:13px;padding:6px 14px;border-radius:20px;z-index:50}
 .rfl{margin-top:10px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px;max-width:560px}.rfl.done{color:var(--muted,#666)}
 .rfsteps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:8px}.rfs{color:var(--muted,#888)}.rfs.on{color:inherit;font-weight:600}.rfs.ok{color:#2e7d32}.rfa{color:var(--muted,#aaa)}
 .rfbarw{height:6px;border-radius:3px;background:var(--line,#e5e5e5);overflow:hidden;margin-bottom:8px}.rfbarw i{display:block;height:100%;background:#2f6f5e;border-radius:3px;transition:width .8s}
@@ -622,8 +620,9 @@ function groupView(){
     if (JSON.stringify(d)!==shown) renderGroup(d);
   }).catch(function(e){ updating(false); if(!cached) fail(e); else toast('Could not update: these are the last saved figures'); });
 }
-// While a saved copy is on screen and the latest figures are loading, the page is dimmed and says "Updating…"
-function updating(on){ document.body.classList.toggle('updating', !!on); }
+// 7 Dec 2026: the saved copy shows straight away and refreshes silently; only the thin bar at the top shows the page is
+// fetching (no dimming, no "Updating…" label, which looked like a glitch while clicking around).
+function updating(on){}
 function greeting(){ var h=new Date().getHours(); return h<12?'Good morning':h<18?'Good afternoon':'Good evening'; }
 function unfitHome(){ document.body.classList.remove('homefit'); }
 window.addEventListener('hashchange', function(){ if((location.hash||'#/')!=='#/') unfitHome(); });
