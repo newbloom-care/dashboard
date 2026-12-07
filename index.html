@@ -648,7 +648,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-07c', NEW_BUILD=false;
+var BUILD='2026-12-07d', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -672,8 +672,7 @@ function renderGroup(d){
       if(r.request&&r.request.state&&r.request.state!=='done') st=['warn',r.request.state==='reading'?'Reading now':'Review pending'];
       return '<a class="bcard" onclick="nav(\'#/branch/'+x.home_id+'/overview\')" title="Open '+esc(x.name)+'">'+
         '<div class="bch"><span class="bcn">'+esc(x.name)+'</span><span class="bcs '+st[0]+'">'+esc(st[1])+'</span></div>'+
-        '<div class="bcnums" title="Urgent and action items open · New = raised in the last 24 hours · Queries = queries open"><div class="'+(k.urgent?'u':'z')+'"><b>'+(k.urgent||0)+'</b><small>Urgent</small></div><div class="'+(k.action?'a':'z')+'"><b>'+(k.action||0)+'</b><small>Action</small></div><div><b>'+(x.fresh||0)+'</b><small>New</small></div><div><b>'+(x.clar_q||0)+'</b><small>Queries</small></div></div>'+
-        '<div class="bctop">'+(top?esc((top.room?'Room '+top.room+' · ':'')+top.title):(k.urgent?'':'No urgent items'))+'</div></a>'; }).join('')+'</div>';
+        '<div class="bcnums" title="Urgent and action items open · New = raised in the last 24 hours · Queries = queries open"><div class="'+(k.urgent?'u':'z')+'"><b>'+(k.urgent||0)+'</b><small>Urgent</small></div><div class="'+(k.action?'a':'z')+'"><b>'+(k.action||0)+'</b><small>Action</small></div><div><b>'+(x.fresh||0)+'</b><small>New</small></div><div><b>'+(x.clar_q||0)+'</b><small>Queries</small></div></div>'+'</a>'; }).join('')+'</div>';
   h+='<p class="advisory">'+esc(d.advisory)+'</p></div>';
   $('app').innerHTML=h;
   if (!ao) call('getAuditsOverview').then(function(x){ sput('aov', x); if($('aotile')) $('aotile').innerHTML=audTile(x); }).catch(function(){});
