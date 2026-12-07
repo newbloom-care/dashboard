@@ -593,17 +593,37 @@ function vStack(points, keys, colours, names, H, W, onclick){
     if (i%Math.max(1,Math.ceil(n*56/(W-L)))===0) s+='<text x="'+(cx+bw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+esc(p.date)+'</text>'; });
   return s+'</svg>';
 }
-// Fluid drunk per day against the person's own target (a thin target line).
+// Fluid drunk per day against the person's own target.
+// One bar per calendar day, every day shown in order (days with nothing recorded are marked, not skipped),
+// one target line across the whole chart, and a plain summary underneath.
 function fluidChart(hist, W){
-  var pts=hist.filter(function(h){ return h.drunk!==null; }); if(!pts.length) return '<p class="empty">No fluid figures yet.</p>';
-  W=W||680; var H=220, L=44, B=24, T=12, n=pts.length, max=Math.max.apply(null, pts.map(function(p){ return Math.max(p.drunk, p.target||0); }));
-  var step=Math.ceil(max/4/250)*250, top=step*4, sc=(H-B-T)/top, bw=Math.min(24,(W-L-10)/n-6), s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">';
-  for (var g=0; g<=4; g++){ var gy=H-B-g*step*sc; s+='<line x1="'+L+'" x2="'+W+'" y1="'+gy+'" y2="'+gy+'" stroke="'+(g?'#e7e7e7':'#c2c2c2')+'"/><text x="'+(L-6)+'" y="'+(gy+4)+'" text-anchor="end" class="num">'+(g*step)+'</text>'; }
-  pts.forEach(function(p,i){ var cx=L+10+i*((W-L-10)/n), h=p.drunk*sc, low=p.target && p.drunk<p.target;
-    s+='<rect x="'+cx+'" y="'+(H-B-h)+'" width="'+bw+'" height="'+Math.max(2,h)+'" rx="4" fill="'+(low?'#c06a24':'#1f2a24')+'" data-tip="'+esc(p.date+': drank '+p.drunk+' ml'+(p.target?' of '+p.target+' ml target':''))+'"/>';
-    if (p.target) s+='<line x1="'+(cx-3)+'" x2="'+(cx+bw+3)+'" y1="'+(H-B-p.target*sc)+'" y2="'+(H-B-p.target*sc)+'" stroke="#2b2b2b" stroke-width="2"/>';
-    if (n<=14 || i%Math.ceil(n/10)===0) s+='<text x="'+(cx+bw/2)+'" y="'+(H-6)+'" text-anchor="middle">'+esc(p.short)+'</text>'; });
-  return legend([['Drank (ml)','#1f2a24'],['Below target','#c06a24'],['Target','#1d2420']])+s+'</svg>';
+  var MON={Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11}, now=new Date(), today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  function dayOf(p){ var m=String(p.short||p.date||'').match(/(\d{1,2})\s+([A-Z][a-z]{2})/); if(!m||MON[m[2]]===undefined) return null;
+    var d=new Date(today.getFullYear(), MON[m[2]], +m[1]); if (d>today) d.setFullYear(d.getFullYear()-1); return d; }
+  var by={}, tgt=null, first=null, last=null;
+  (hist||[]).forEach(function(p){ if (p.drunk===null || p.drunk===undefined || p.drunk==='') return; var d=dayOf(p); if(!d) return;
+    by[d.getTime()]={ drunk:Number(p.drunk)||0, offered:Number(p.offered)||0 }; if (p.target) tgt=Number(p.target);
+    if(!first||d<first) first=d; if(!last||d>last) last=d; });
+  if (!first) return '<p class="empty">No fluid figures yet.</p>';
+  var days=[]; for (var d=new Date(first); d<=last; d.setDate(d.getDate()+1)){ var k=d.getTime(), v=by[k];
+    days.push({ d:new Date(d), drunk: v&&v.drunk>0 ? v.drunk : null, offered: v?v.offered:0 }); }
+  var LOW='#c06a24', OK='#2f6b4f', NONE='#d9dcd6';
+  W=W||680; var H=230, L=44, R=100, B=26, T=14, n=days.length, slot=(W-L-R)/n, bw=Math.max(4,Math.min(22, slot*0.62));
+  var max=Math.max(tgt||0, Math.max.apply(null, days.map(function(x){ return x.drunk||0; }))), step=Math.max(250, Math.ceil(max/4/250)*250), top=step*4, sc=(H-B-T)/top;
+  var s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Fluid drunk per day">';
+  for (var g=0; g<=4; g++){ var gy=H-B-g*step*sc; s+='<line x1="'+L+'" x2="'+(W-R+8)+'" y1="'+gy+'" y2="'+gy+'" stroke="'+(g?'#ececec':'#c2c2c2')+'"/><text x="'+(L-6)+'" y="'+(gy+4)+'" text-anchor="end" class="num">'+(g*step)+'</text>'; }
+  var every=Math.max(1, Math.ceil(n/Math.max(2, Math.floor((W-L-R)/62)))), met=0, rec=0, sum=0, none=0;
+  days.forEach(function(x,i){ var cx=L+i*slot+(slot-bw)/2, lbl=x.d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+    if (x.drunk===null){ none++;
+      s+='<rect x="'+cx+'" y="'+(H-B-6)+'" width="'+bw+'" height="6" rx="2" fill="'+NONE+'" data-tip="'+esc(lbl+': no drinks recorded in PCS')+'"/>';
+    } else { rec++; sum+=x.drunk; var low=tgt && x.drunk<tgt; if(!low) met++; var h=Math.max(3, x.drunk*sc);
+      s+='<rect x="'+cx+'" y="'+(H-B-h)+'" width="'+bw+'" height="'+h+'" rx="4" fill="'+(low?LOW:OK)+'" data-tip="'+esc(lbl+': drank '+x.drunk+' ml'+(tgt?' ('+(low?(tgt-x.drunk)+' ml below':'met')+' the '+tgt+' ml target)':''))+'"/>'; }
+    if ((n-1-i)%every===0) s+='<text x="'+(cx+bw/2)+'" y="'+(H-8)+'" text-anchor="middle">'+esc(x.d.getDate()+' '+x.d.toLocaleDateString('en-GB',{month:'short'}))+'</text>'; });
+  if (tgt){ var ty=H-B-tgt*sc; s+='<line x1="'+L+'" x2="'+(W-R+8)+'" y1="'+ty+'" y2="'+ty+'" stroke="#1d2420" stroke-width="1.5" stroke-dasharray="5 4"/><text x="'+(W-R+12)+'" y="'+(ty+4)+'" class="lbl">Target '+tgt+' ml</text>'; }
+  s+='</svg>';
+  var lg=[['Met target',OK],['Below target',LOW]]; if (none) lg.push(['Nothing recorded',NONE]);
+  var sumLine='<p class="sub" style="margin:8px 0 0">'+(tgt?'Target met on '+met+' of '+rec+' recorded days. ':'')+(rec?'Average '+Math.round(sum/rec)+' ml a day. ':'')+(none?none+' day'+(none>1?'s':'')+' with no drinks recorded in PCS.':'')+'</p>';
+  return legend(lg)+s+sumLine;
 }
 
 // ======================================================================
@@ -623,6 +643,14 @@ function groupView(){
 // 7 Dec 2026: the saved copy shows straight away and refreshes silently; only the thin bar at the top shows the page is
 // fetching (no dimming, no "Updating…" label, which looked like a glitch while clicking around).
 function updating(on){}
+// Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
+// quietly the next time the user changes page, so nobody has to refresh after an update.
+var BUILD='2026-12-07b', NEW_BUILD=false;
+function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
+  .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
+setInterval(checkBuild, 180000);
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) checkBuild(); });
+window.addEventListener('hashchange', function(){ if (NEW_BUILD) location.reload(); });
 function greeting(){ var h=new Date().getHours(); return h<12?'Good morning':h<18?'Good afternoon':'Good evening'; }
 function unfitHome(){ document.body.classList.remove('homefit'); }
 window.addEventListener('hashchange', function(){ if((location.hash||'#/')!=='#/') unfitHome(); });
@@ -1062,7 +1090,7 @@ function drawResident(id, tab, d){
       h+=ev.length?'<table class="evl"><tr><th>When</th><th>What</th><th>What the note says</th></tr>'+ev.map(function(e){ return '<tr><td class="nw">'+esc(e.when)+(e.days<=1?'<span class="ev24">Last 24h</span>':'')+'<div class="sub">'+esc(e.staff||'')+'</div></td><td><b>'+esc(e.kind)+'</b>'+(e.what?'<div class="sub">'+esc(e.what)+'</div>':'')+'</td><td>'+esc(e.text)+'</td></tr>'; }).join('')+'</table>'
         :'<p class="empty">No falls or challenging behaviour in the care notes read so far.</p>';
     } else if (tab==='trends'){
-      h+='<h2 style="margin-top:0">Fluid intake by day <span class="sub" style="font-weight:400">midnight to midnight</span></h2><div class="card">'+fluidChart(d.fluid_days&&d.fluid_days.length?d.fluid_days:d.history, cw('full'))+'</div>';
+      h+='<h2 style="margin-top:0">Fluid intake by day <span class="sub" style="font-weight:400">last 3 weeks, each bar is one full day</span></h2><div class="card">'+fluidChart(d.fluid_days&&d.fluid_days.length?d.fluid_days:d.history, cw('full'))+'</div>';
       h+='<h2>Summary history</h2>'+(d.history.length?'<table><tr><th>Night</th><th>Assessments</th><th>Care plans</th><th class="hide-sm">Fluid</th><th class="hide-sm">Bowels</th><th class="hide-sm">MUST</th><th>What changed</th></tr>'+d.history.slice().reverse().map(function(s){
         return '<tr><td class="nw">'+esc(s.date)+'</td><td>'+stateText(s.assessments)+'</td><td>'+stateText(s.care_plans)+'</td><td class="hide-sm nw">'+esc(s.fluid)+'</td><td class="hide-sm">'+esc(s.bowels)+'</td><td class="hide-sm nw">'+esc(s.must)+'</td><td>'+(esc(s.changes).replace(/\n/g,'<br>')||'No change')+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No history yet.</p>');
     } else if (tab==='profile'){
