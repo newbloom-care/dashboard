@@ -282,6 +282,7 @@
   }
   @media print { .rail, .side, .noprint, .tabs, .crumbs { display:none !important; } main { margin:0; padding:0; } .pagewrap { background:#fff; box-shadow:none; } body { background:#fff; } table { font-size:11px; } }
 .rfbar{margin:6px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fithd .mailme{float:right;margin-top:8px;font-size:13px;padding:8px 14px}@media(max-width:640px){.fithd .mailme{float:none;margin:0 0 10px}}
 .rfl{margin-top:10px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px;max-width:560px}.rfl.done{color:var(--muted,#666)}
 .rfsteps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:8px}.rfs{color:var(--muted,#888)}.rfs.on{color:inherit;font-weight:600}.rfs.ok{color:#2e7d32}.rfa{color:var(--muted,#aaa)}
 .rfbarw{height:6px;border-radius:3px;background:var(--line,#e5e5e5);overflow:hidden;margin-bottom:8px}.rfbarw i{display:block;height:100%;background:#2f6f5e;border-radius:3px;transition:width .8s}
@@ -416,6 +417,10 @@ var BUSY=0; function busyBar(d){ BUSY=Math.max(0,BUSY+d); var b=$('busyBar'); if
 function call(fn){ var args=[TOKEN].concat([].slice.call(arguments,1)); busyBar(1); var p=rawCall(fn, args); p.then(function(){ busyBar(-1); },function(){ busyBar(-1); });
   if (!/^(get|list|search|who|ask)/.test(fn)) p=p.then(function(x){ dropResCache(); return x; });
   return p.catch(function(e){ if(/Not signed in/i.test(e&&e.message)) { signedOut(); } throw e; }); }
+// "Email me a summary" (8 Dec 2026): the summary goes to the signed-in person's own email address.
+function emailMe(btn, homeId){ if(btn.disabled) return; var t=btn.textContent; btn.disabled=true; btn.textContent='Sending…';
+  call('emailMeSummary', homeId||'').then(function(r){ btn.textContent=r&&r.sent?'Sent':'Already sent'; toast(r&&r.sent?'Summary sent to '+r.to:(r&&r.note)||'Already sent'); setTimeout(function(){ btn.textContent=t; btn.disabled=false; },8000); },
+    function(e){ btn.textContent=t; btn.disabled=false; toast('Could not send the summary: '+((e&&e.message)||e)); }); }
 function toast(t){ var d=document.createElement('div'); d.textContent=t; d.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:5px;font-size:14px;z-index:30'; document.body.appendChild(d); setTimeout(function(){d.remove();},3500); }
 function fail(e){ $('app').innerHTML='<p class="empty">Something went wrong: '+esc(e && e.message || e)+' <a onclick="route()">Try again</a></p>'; }
 function loading(){ $('app').innerHTML='<div class="loading">Loading…</div>'; }
@@ -648,7 +653,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-07d', NEW_BUILD=false;
+var BUILD='2026-12-08a', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -660,7 +665,7 @@ window.addEventListener('hashchange', function(){ if((location.hash||'#/')!=='#/
 function renderGroup(d){
   var H=d.homes, sum=function(k){ return H.reduce(function(s,h){ return s+(Number(h.kpi[k])||0); },0); };
   var od=sum('overdue_alerts'), rv=sum('reviews_overdue'), cq=H.reduce(function(s,h){ return s+(Number(h.clar_q)||0); },0), ao=sget('aov')||null;
-  var h='<div class="fit"><div class="fithd"><h1 class="hello">'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'.</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div></div>';
+  var h='<div class="fit"><div class="fithd"><button class="mailme noprint" onclick="emailMe(this)">Email me a summary</button><h1 class="hello">'+greeting()+', '+esc(String(ME.name||'').split(' ')[0])+'.</h1><div class="sub">'+esc(d.now)+' UK · '+H.length+' branches · '+sum('residents')+' residents'+(d.pcs?' · '+pcsLine(d.pcs):'')+'</div></div>';
   h+='<div class="tiles four">'+tile(sum('urgent'),'Urgent','Today, before anything else',{colour:sum('urgent')?'var(--urgent)':'',go:'#/list/urgent'})+
     tile(sum('action'),'Action required',[od?od+' overdue':'', rv?rv+(rv==1?' review':' reviews')+' overdue':''].filter(Boolean).join(' · ')||'Within a few days',{go:'#/list/action'})+
     tile(cq,'Queries','Where two records disagree',{go:'#/clarifications'})+
@@ -784,7 +789,7 @@ function branchView(id, sec, sub, quiet){
     var nq=0; Object.keys(d.questions||{}).forEach(function(x){ nq+=d.questions[x]; });
     var k=d.kpi, counts={alerts:d.findings.length, questions:nq, residents:k.residents, reviews:k.reviews_overdue+k.reviews_due, registers:d.registers.length+k.in_hospital, audits:d.audits.length};
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+esc(d.home.name)+'</div>'+
-      '<h1>'+esc(d.home.name)+'</h1>'+(ME.role==='admin'||ME.role==='owner'?'<div class="rfbar noprint"><button class="btn" id="rfBtn" onclick="refreshBranch(\''+d.home.home_id+'\')"'+(d.run&&d.run.request&&d.run.request.state!=='done'?' disabled':'')+'>Read and review now</button> <span class="sub" id="rfLast">Last reviewed '+esc(d.run&&d.run.review_when?d.run.review_when+' UK':'never')+'</span><div id="rfLive"></div></div>'+(setTimeout(rfInit.bind(null,d.home.home_id),60)&&''):'')+'<div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
+      '<h1>'+esc(d.home.name)+'</h1>'+(ME.role==='admin'||ME.role==='owner'?'<div class="rfbar noprint"><button class="btn" id="rfBtn" onclick="refreshBranch(\''+d.home.home_id+'\')"'+(d.run&&d.run.request&&d.run.request.state!=='done'?' disabled':'')+'>Read and review now</button> <button class="btn" onclick="emailMe(this,\''+d.home.home_id+'\')">Email me a summary</button> <span class="sub" id="rfLast">Last reviewed '+esc(d.run&&d.run.review_when?d.run.review_when+' UK':'never')+'</span><div id="rfLive"></div></div>'+(setTimeout(rfInit.bind(null,d.home.home_id),60)&&''):'<div class="rfbar noprint"><button class="btn" onclick="emailMe(this,\''+d.home.home_id+'\')">Email me a summary</button></div>')+'<div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
     var tabA=function(s){ return '<a class="'+(s[0]===sec?'on':'')+'" onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]?'<span class="c">'+counts[s[0]]+'</span>':'')+'</a>'; };
     var main=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])>=0 && (s[0]!=='questions'||nq||sec==='questions'); }), more=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])<0; });
     var inMore=more.filter(function(s){ return s[0]===sec; })[0];
