@@ -377,6 +377,7 @@ function settingsView(){
       '<p class="sub" style="margin:6px 0 16px">How many care record audits the overnight run completes each night, highest-risk residents first. Each audit takes AI time; raise this when the AI plan allows more.</p>'+
       '<label style="display:block;font-weight:500;margin-bottom:6px">Morning summary goes to</label><input id="s_to" value="'+esc(c.email_recipients_phase1)+'" placeholder="'+esc(c.recipients_now)+'" style="width:100%">'+
       '<p class="sub" style="margin:6px 0 16px">Email addresses, separated by commas. Leave blank to send it to all admins. Sent every morning at 08:40 UK with every branch: sync, urgent alerts, new alerts, queries and audits.</p>'+
+      '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:18px"><input id="s_sum" type="checkbox"'+on(c.summary_emails)+' style="margin-top:3px"><span>Send me the morning summary and weekly report<div class="sub">Goes to the addresses above (or all admins). While this is off, nothing is sent to you; only a preview copy goes to '+esc(c.preview_to)+'.</div></span></label>'+
       '<label style="display:block;font-weight:500;margin-bottom:6px">Problem alerts go to</label><input id="s_fail" value="'+esc(c.failure_alerts_to)+'" style="width:100%">'+
       '<p class="sub" style="margin:6px 0 16px">Whoever looks after the system: emails when PCS signs out, PCS refuses pages, the computer stops reporting, or a night run does not finish. Never sent to branch managers.</p>'+
       '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:14px"><input id="s_mgr" type="checkbox"'+on(c.manager_emails)+' style="margin-top:3px"><span>Send each branch manager a morning email for their own branch<div class="sub">Uses the manager email on each branch. Off by default.</div></span></label>'+
@@ -385,7 +386,7 @@ function settingsView(){
   }).catch(fail);
 }
 function saveSettingsUI(){
-  call('saveSettings', { audits_per_night: $('s_apn').value, email_recipients_phase1: $('s_to').value, failure_alerts_to: $('s_fail').value, manager_emails: $('s_mgr').checked, show_trends: $('s_tr').checked })
+  call('saveSettings', { audits_per_night: $('s_apn').value, email_recipients_phase1: $('s_to').value, failure_alerts_to: $('s_fail').value, manager_emails: $('s_mgr').checked, summary_emails: $('s_sum').checked, show_trends: $('s_tr').checked })
     .then(function(c){ SHOW_TRENDS=String(c.show_trends).toUpperCase()==='TRUE'; sdel('aov'); toast('Settings saved'); settingsView(); }).catch(function(e){ toast(e.message); });
 }
 function sdel(k){ try { sessionStorage.removeItem('nb:'+k); } catch(e){} }
@@ -654,7 +655,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-10b', NEW_BUILD=false;
+var BUILD='2026-12-10c', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
