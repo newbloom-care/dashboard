@@ -654,7 +654,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-10a', NEW_BUILD=false;
+var BUILD='2026-12-10b', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1272,7 +1272,8 @@ function askSend(homeId, resId){
   var k=homeId+'|'+resId, h=ASKH[k]=ASKH[k]||[];
   var hist=h.filter(function(m){ return m.role!=='error'; }).map(function(m){ return {role:m.role,text:m.text}; });
   h.push({role:'user',text:t}); h.push({role:'assistant',text:'Looking it up in PCS… (a live read from PCS can take up to a minute)',pending:1}); q.value=''; b.disabled=true; askDraw(k);
-  call('askPcs', homeId, resId, t, hist).then(function(r){ h.pop(); h.push({role:'assistant',text:r.answer,note:(r.live?'includes a live read from PCS just now · ':'')+(r.read_on?'stored copy read '+r.read_on:'')}); })
+  var ask=function(){ return call('askPcs', homeId, resId, t, hist).catch(function(e){ if(/Failed to fetch|NetworkError/i.test(String(e&&e.message||e))) return new Promise(function(ok){ setTimeout(ok,3000); }).then(function(){ return call('askPcs', homeId, resId, t, hist); }); throw e; }); };
+  ask().then(function(r){ h.pop(); h.push({role:'assistant',text:r.answer,note:(r.live?'includes a live read from PCS just now · ':'')+(r.read_on?'stored copy read '+r.read_on:'')}); })
     .catch(function(e){ h.pop(); h.push({role:'error',text:(e&&e.message)||String(e)}); })
     .then(function(){ var bb=$('askBtn'); if(bb) bb.disabled=false; askDraw(k); });
 }
