@@ -325,6 +325,7 @@
 @media print{#askTab,#askDrawer,#askVeil{display:none}}
 #busyBar{position:fixed;top:0;left:0;height:3px;width:100%;z-index:200;background:linear-gradient(90deg,rgba(124,195,167,0),#2f6f5e,rgba(124,195,167,0));opacity:0;transition:opacity .2s;pointer-events:none}
 #busyBar.on{opacity:1;animation:busy 1.2s ease-in-out infinite}@keyframes busy{0%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
+.evq{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:10px 0 4px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.55);border:1px solid var(--line);font-size:14px}.evq span{font-weight:500;flex-basis:100%}.evq label{display:flex;gap:6px;align-items:center;cursor:pointer}.evq.ask{border-color:var(--action);box-shadow:0 0 0 3px rgba(239,125,26,.18)}
 .pcsdo{margin:10px 0;padding:12px 14px;border-radius:10px;background:rgba(47,111,94,.07);border:1px solid rgba(47,111,94,.18)}.pcsdo b{display:block;margin-bottom:4px}
 </style>
 </head>
@@ -655,7 +656,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-10c', NEW_BUILD=false;
+var BUILD='2026-12-11a', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -864,12 +865,12 @@ function alertHtml(a, o){
     '<div class="t">'+esc(a.title)+'<div class="sub" style="font-weight:400">'+(o.home?esc(a.home)+' · ':'')+(a.resident_id?esc(a.name||a.initials)+' · Room '+esc(a.room):'Whole home')+'</div></div>'+
     '<span class="hide-sm">'+badge(a.level)+'</span><button class="quick noprint" onclick="event.stopPropagation();decide(\''+esc(a.finding_id)+'\',\'done\')" data-tip="Press once this has been dealt with and recorded in PCS">Done in PCS</button><span class="m">'+(a.overdue_days?'<span style="color:#d92d20">'+a.overdue_days+'d overdue</span>':(+a.days_open?'open '+a.days_open+'d':'new today'))+'</span></div>'+
     '<div class="detail"><p><b>Clinical rationale</b>'+esc(a.reason)+'</p><p><b>Evidence from PCS</b>'+esc(a.evidence)+'</p>'+
-    '<div class="pcsdo"><b>What to do</b>'+esc(a.next_step||'Check the PCS record and act on it as your policy requires.')+(a.record_in_pcs?'<b style="margin-top:8px">What to record in PCS</b>'+esc(a.record_in_pcs):'')+'<div class="sub" style="margin-top:8px">When it is done and recorded in PCS, press Done in PCS. The next review checks PCS and brings it back if it is still showing.</div></div>'+
+    '<div class="pcsdo"><b>Suggested action</b>'+esc(a.next_step||'Check the PCS record and act on it as your policy requires.')+(a.record_in_pcs?'<b style="margin-top:8px">What to record in PCS</b>'+esc(a.record_in_pcs):'')+'<div class="sub" style="margin-top:8px">When it is done and recorded in PCS, press Done in PCS. The next review checks PCS and brings it back if it is still showing.</div></div>'+
 
     '<p class="sub">'+(a.cqc?'CQC: '+esc(a.cqc)+' · ':'')+'Confidence: '+esc(a.confidence||'')+'</p>'+
     '<div class="actions"><a class="noprint" href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' ↗</a>'+(a.resident_id?'<a onclick="nav(\'#/resident/'+a.resident_id+'/alerts\')">Resident page</a>':'')+'</div>'+
     ((a.evidence_files||[]).length?'<p><b>Evidence attached</b>'+a.evidence_files.map(function(e){ return '<a href="'+esc(e.link)+'" target="_blank" rel="noopener">'+esc(e.name)+'</a> <span class="sub">'+esc(e.by)+' '+esc(e.on)+'</span>'; }).join('<br>')+'</p>':'')+
-    '<div class="actions noprint"><label class="btn" style="cursor:pointer">Attach evidence<input type="file" style="display:none" accept=".pdf,image/*,.txt,.doc,.docx,.eml,.msg" onchange="attachEvidence(\''+esc(a.finding_id)+'\', this)"></label><span class="sub" id="ev_'+esc(a.finding_id)+'">For example the GP\'s written reply, saved as a PDF or photo.</span></div>'+
+    '<div class="evq noprint" id="evq_'+esc(a.finding_id)+'"><span>Has evidence been uploaded to PCS as required?</span><label><input type="radio" name="evq_'+esc(a.finding_id)+'" value="Yes"> Yes</label><label><input type="radio" name="evq_'+esc(a.finding_id)+'" value="N/A"> N/A</label></div>'+
     '<div class="actions noprint"><button class="primary" onclick="decide(\''+esc(a.finding_id)+'\',\'done\')">Done in PCS</button>'+
 
     (a.resident_id?'<button onclick="decide(\''+esc(a.finding_id)+'\',\'normal\')" data-tip="Records this as the resident baseline so future reviews do not flag it">Set as baseline</button>':'')+'</div>'+
@@ -884,6 +885,10 @@ function attachEvidence(id, input){ var f=input.files&&input.files[0], s=$('ev_'
   rd.readAsDataURL(f); }
 function decide(id, status){
   var n=$('note_'+id); var note=n?n.value:'';
+  // 11 Dec 2026 (Hadley): before marking done, say whether evidence has been uploaded to PCS (Yes or N/A). Saved with the Done note.
+  if (status==='done' && $('evq_'+id)){ var pick=document.querySelector('input[name="evq_'+id+'"]:checked');
+    if(!pick){ var box=$('al_'+id); if(box) box.classList.add('open'); var q=$('evq_'+id); q.classList.add('ask'); q.scrollIntoView({block:'center',behavior:'smooth'}); toast('Please answer: has evidence been uploaded to PCS?'); return; }
+    note=(note?note+' · ':'')+'Evidence uploaded to PCS: '+pick.value; }
   var el=$('al_'+id); if(el) el.style.opacity=.5;
   call('setFindingStatus', id, status, note).then(function(r){
     if(el) el.remove(); Object.keys(BR).forEach(function(k){ BR[k].t=0; });
@@ -1454,14 +1459,14 @@ function ckItem(i, when, extra){ var d=isDone(i);
   return '<div class="ck'+(d?' done':'')+(extra?' x':'')+'" id="ck_'+esc(i.item_id)+'"><input type="checkbox"'+(d?' checked':'')+' onchange="tickItem(\''+esc(i.item_id)+'\',this)" aria-label="Mark done">'+
     '<div class="ckb" onclick="this.parentNode.classList.toggle(\'open\')"><div class="ckt">'+esc(i.text)+'</div>'+
     '<div class="ckm">'+[i.owner, i.due||when].filter(Boolean).map(esc).join(' · ')+((i.action||i.evidence)?' · <span class="more">details</span>':'')+'</div>'+
-    '<div class="ckd">'+(i.action?'<div><b style="font-weight:500">What to do:</b> '+esc(i.action)+'</div>':'')+(i.evidence?'<div class="sub" style="margin-top:4px">'+esc(i.evidence)+'</div>':'')+'</div></div></div>'; }
+    '<div class="ckd">'+(i.action?'<div><b style="font-weight:500">Suggested action:</b> '+esc(i.action)+'</div>':'')+(i.evidence?'<div class="sub" style="margin-top:4px">'+esc(i.evidence)+'</div>':'')+'</div></div></div>'; }
 // One clarification, survey style: the question, a short answer box, and a tick for "already corrected in PCS".
 function isMedQ(q){ return /medic|allerg|drug|prescri|eMAR|dose/i.test((q.area||'')+' '+q.text); }
 function ckQ(q, n){ var ans=String(q.answer||'').trim(), why=q.evidence||'', med=isMedQ(q);
   var todo=q.action||q.needed||'';
   return '<div class="cq'+(ans?' done':'')+'" id="cq_'+esc(q.item_id)+'"><div class="cqn">'+(ans?'✓':n)+'</div><div style="flex:1;min-width:0">'+(med&&!ans?'<div class="ckm" style="color:#b3261e;font-weight:500">Medication: act today</div>':'')+'<div class="ckt">'+esc(q.text)+'</div>'+
     (why?'<div class="ckm" style="margin-top:6px"><b style="font-weight:500">Where the records disagree:</b> '+esc(why)+'</div>':'')+
-    '<div class="ckm" style="margin-top:6px"><b style="font-weight:500">What to do:</b> '+esc(todo?todo.replace(/\.\s*$/,'')+'. ':'')+'Correct the record in PCS so every place says the same thing.'+(med?' If a medicine or allergy is affected, contact the GP or pharmacy and save their reply in PCS.':'')+(q.owner?' Responsible: '+esc(q.owner)+'.':'')+'</div>'+
+    '<div class="ckm" style="margin-top:6px"><b style="font-weight:500">Suggested action:</b> '+esc(todo?todo.replace(/\.\s*$/,'')+'. ':'')+'Correct the record in PCS so every place says the same thing.'+(med?' If a medicine or allergy is affected, contact the GP or pharmacy and save their reply in PCS.':'')+(q.owner?' Responsible: '+esc(q.owner)+'.':'')+'</div>'+
     (ans?'<div class="ckm" style="margin-top:6px">'+esc(ans)+(q.answered_by?' · '+esc(q.answered_by):'')+(q.answered_on?' · '+esc(q.answered_on):'')+'</div>'
         :'<div class="noprint" style="margin-top:10px"><button class="primary" style="padding:6px 16px" onclick="doneQuery(\''+esc(q.item_id)+'\',this)">Done</button> <span class="sub">Press when PCS has been corrected. The next review checks PCS and brings it back if it is still wrong.</span></div>')+'</div></div>'; }
 function doneQuery(id, btn){ btn.disabled=true;
