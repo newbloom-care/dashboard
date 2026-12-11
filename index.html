@@ -344,7 +344,7 @@
   </nav>
   <div class="tright noprint">
     <div class="search"><input id="q" placeholder="Find a resident" autocomplete="off" oninput="searchTyping()" onkeydown="if(event.key==='Escape'){this.value='';hideSearch();}"><div class="res" id="qres"></div></div>
-    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a id="pvLink" onclick="pickPreview()">View as a branch manager</a><a id="statLink" onclick="nav('#/status')">System status</a><a id="setLink" onclick="nav('#/settings')">Settings</a><a onclick="nav('#/password')">Change password</a><a onclick="doSignOut()">Sign out</a></div></details>
+    <details class="dd me"><summary id="who"></summary><div class="ddp"><a id="mgrLink" onclick="nav('#/managers')">Managers</a><a id="pvLink" onclick="pickPreview()">View as a branch manager</a><a id="statLink" onclick="nav('#/status')">System status</a><a id="setLink" onclick="nav('#/settings')">Settings</a><a onclick="nav('#/password')">My account</a><a onclick="doSignOut()">Sign out</a></div></details>
   </div>
 </header>
 <main><div class="pagewrap"><div id="app"><div class="loading">Loading…</div></div></div></main>
@@ -376,18 +376,17 @@ function settingsView(){
       '<div class="card" style="max-width:640px;margin-top:18px">'+
       '<label style="display:block;font-weight:500;margin-bottom:6px">Audits per night</label><input id="s_apn" type="number" min="1" max="60" value="'+esc(c.audits_per_night)+'" style="width:110px">'+
       '<p class="sub" style="margin:6px 0 16px">How many care record audits the overnight run completes each night, highest-risk residents first. Each audit takes AI time; raise this when the AI plan allows more.</p>'+
-      '<label style="display:block;font-weight:500;margin-bottom:6px">Morning summary goes to</label><input id="s_to" value="'+esc(c.email_recipients_phase1)+'" placeholder="'+esc(c.recipients_now)+'" style="width:100%">'+
-      '<p class="sub" style="margin:6px 0 16px">Email addresses, separated by commas. Leave blank to send it to all admins. Sent every morning at 08:40 UK with every branch: sync, urgent alerts, new alerts, queries and audits.</p>'+
-      '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:18px"><input id="s_sum" type="checkbox"'+on(c.summary_emails)+' style="margin-top:3px"><span>Send me the morning summary and weekly report<div class="sub">Goes to the addresses above (or all admins). While this is off, nothing is sent to you; only a preview copy goes to '+esc(c.preview_to)+'.</div></span></label>'+
+      '<label style="display:block;font-weight:500;margin-bottom:6px">Morning email</label>'+
+      '<p class="sub" style="margin:0 0 16px">Off for everyone. Each person can turn it on for themselves under My account (top-right menu). It arrives at 08:40 UK with the overall numbers for the branches they can see and a link to the dashboard.</p>'+
       '<label style="display:block;font-weight:500;margin-bottom:6px">Problem alerts go to</label><input id="s_fail" value="'+esc(c.failure_alerts_to)+'" style="width:100%">'+
       '<p class="sub" style="margin:6px 0 16px">Whoever looks after the system: emails when PCS signs out, PCS refuses pages, the computer stops reporting, or a night run does not finish. Never sent to branch managers.</p>'+
-      '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:14px"><input id="s_mgr" type="checkbox"'+on(c.manager_emails)+' style="margin-top:3px"><span>Send each branch manager a morning email for their own branch<div class="sub">Uses the manager email on each branch. Off by default.</div></span></label>'+
+
       '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:18px"><input id="s_tr" type="checkbox"'+on(c.show_trends)+' style="margin-top:3px"><span>Show the Trends tab on resident pages<div class="sub">Still being developed. Hidden for everyone while this is off.</div></span></label>'+
       '<button class="primary" onclick="saveSettingsUI()">Save settings</button></div>';
   }).catch(fail);
 }
 function saveSettingsUI(){
-  call('saveSettings', { audits_per_night: $('s_apn').value, email_recipients_phase1: $('s_to').value, failure_alerts_to: $('s_fail').value, manager_emails: $('s_mgr').checked, summary_emails: $('s_sum').checked, show_trends: $('s_tr').checked })
+  call('saveSettings', { audits_per_night: $('s_apn').value, failure_alerts_to: $('s_fail').value, show_trends: $('s_tr').checked })
     .then(function(c){ SHOW_TRENDS=String(c.show_trends).toUpperCase()==='TRUE'; sdel('aov'); toast('Settings saved'); settingsView(); }).catch(function(e){ toast(e.message); });
 }
 function sdel(k){ try { sessionStorage.removeItem('nb:'+k); } catch(e){} }
@@ -548,7 +547,7 @@ function route(){
   if (v==='status') return statusView();
   if (v==='ask') { askOpen(); return history.back(); }
   if (v==='settings') return settingsView();
-  if (v==='password') return passwordView();
+  if (v==='password'){ passwordView(); call('myAccount').then(function(a){ var cb=$('myEm'); if(cb){ cb.checked=!!a.emails; cb.disabled=false; } }).catch(function(){}); return; }
   nav('#/');
 }
 
@@ -656,7 +655,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-11a', NEW_BUILD=false;
+var BUILD='2026-12-11b', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1580,11 +1579,10 @@ function managers(d){
     '<select id="p_home">'+d.homes.filter(function(x){return x.home_id;}).map(function(x){return '<option value="'+x.home_id+'">'+esc(x.name)+'</option>';}).join('')+'</select>'+
     '<button class="primary" onclick="saveManager()">Save</button></div>'+
     '<p class="sub" style="margin:10px 0 0">New accounts sign in with the starting password set here. Passwords can be reset at any time with "Forgot your password?".</p></div>';
-  h+='<h2>Accounts</h2><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Sees</th><th>Password</th><th></th></tr>'+d.people.map(function(p){
-    return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.email)+'</td><td>'+(p.role==='admin'?'Admin':'Branch manager')+'</td><td>'+esc(p.homes)+'</td><td class="sub">'+(p.has_password?'Set':'Not set yet')+'</td><td>'+
+  h+='<h2>Accounts</h2><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Sees</th><th>Password</th><th>Morning email</th><th></th></tr>'+d.people.map(function(p){
+    return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.email)+'</td><td>'+(p.role==='admin'?'Admin':'Branch manager')+'</td><td>'+esc(p.homes)+'</td><td class="sub">'+(p.has_password?'Set':'Not set yet')+'</td><td class="sub">'+(p.emails?'On':'Off')+'</td><td>'+
       (p.active?'<a onclick="toggleManager(\''+esc(p.email)+'\',false)">Turn off</a>':'<span class="sub">Off</span> · <a onclick="toggleManager(\''+esc(p.email)+'\',true)">Turn on</a>')+'</td></tr>'; }).join('')+'</table>';
-  h+='<h2>Manager sign-in</h2><div class="card"><div class="actions" style="margin:0"><span>'+(d.managers_live?'Branch managers can sign in now and get their own morning email.':'Branch manager sign-in is off. Only admins can sign in.')+'</span>'+
-    '<button onclick="setLive('+(!d.managers_live)+')">'+(d.managers_live?'Turn manager sign-in off':'Turn manager sign-in on')+'</button></div></div>';
+  h+='<p class="sub" style="margin-top:12px">Nobody gets emails unless they turn them on for themselves under My account.</p>';
   window.__people=d; $('app').innerHTML=h;
 }
 function saveManager(){
@@ -1599,9 +1597,11 @@ function toggleManager(email, on){
 }
 function setLive(on){ call('setManagersLive', on).then(managers).catch(function(e){ toast(e.message); }); }
 function passwordView(){
-  $('app').innerHTML='<h1>Change password</h1><div class="card" style="max-width:520px;margin-top:14px"><input id="op" type="password" placeholder="Current password" autocomplete="current-password" style="width:100%;margin-bottom:8px">'+
+  $('app').innerHTML='<h1>My account</h1><h2>Emails</h2><div class="card" style="max-width:520px"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input id="myEm" type="checkbox" disabled style="margin-top:3px" onchange="saveMyEmails(this)"><span>Email me the morning summary<div class="sub">Every morning at 08:40 UK: the overall numbers for the branches you can see, and a link to the dashboard.</div></span></label><div class="sub" id="myEmMsg" style="margin-top:8px"></div></div>'+
+    '<h2>Change password</h2><div class="card" style="max-width:520px"><input id="op" type="password" placeholder="Current password" autocomplete="current-password" style="width:100%;margin-bottom:8px">'+
     '<input id="np" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" style="width:100%;margin-bottom:8px"><button class="primary" onclick="savePw()">Save</button><div class="msg" id="msg"></div></div>';
 }
+function saveMyEmails(cb){ cb.disabled=true; call('setMyEmails', cb.checked).then(function(a){ cb.checked=!!a.emails; cb.disabled=false; $('myEmMsg').textContent=a.emails?'On. The next one arrives tomorrow at 08:40 UK.':'Off. You will not get the morning email.'; toast(a.emails?'Morning email on':'Morning email off'); }).catch(function(e){ cb.checked=!cb.checked; cb.disabled=false; toast(e.message); }); }
 function savePw(){ if($('np').value.length<8){ $('msg').textContent='Please use at least 8 characters.'; return; }
   call('changePassword', $('op').value, $('np').value).then(function(){ toast('Password changed'); nav('#/'); }).catch(function(e){ $('msg').textContent=e.message; }); }
 
