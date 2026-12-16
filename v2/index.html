@@ -331,8 +331,8 @@
 
 <style id="v2css">
   /* v2: calm, sharp, fast. Small transitions 120-200ms, no bounce; reduced motion is handled by the global rule. */
-  .v2pill{align-self:center;font-size:11.5px;padding:3px 9px;border-radius:999px;background:rgba(47,111,94,.12);color:#2f6f5e;white-space:nowrap;margin-right:8px}
-  @media (max-width:760px){.v2pill{display:none}}
+  .v2pill{position:fixed;left:14px;bottom:12px;z-index:40;font-size:11.5px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(47,111,94,.25);color:#2f6f5e;white-space:nowrap}
+  @media print{.v2pill{display:none}}
   /* loading placeholders shaped like the page that is coming, so nothing jumps when the data arrives */
   .sk{position:relative;overflow:hidden;background:rgba(20,22,26,.06);border-radius:14px;box-shadow:none}
   .sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:skm 1.3s ease-in-out infinite}
@@ -690,7 +690,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-16a', NEW_BUILD=false;
+var BUILD='v2-2026-12-16b', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
