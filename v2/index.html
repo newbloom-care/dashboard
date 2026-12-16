@@ -416,9 +416,15 @@ function settingsView(){
       '<button class="primary" onclick="saveSettingsUI()">Save settings</button></div>'+
       (c.is_owner?'<div class="card" style="max-width:640px;margin-top:18px"><label style="display:block;font-weight:500;margin-bottom:6px">PCS API key</label>'+
         '<p class="sub" style="margin:0 0 10px">'+(c.pcs_key_set?'A key is saved. Paste a new one to replace it.':'No key saved yet.')+' It is stored securely and never shown again. Only the system owner sees this box.</p>'+
-        '<input id="s_pk" type="password" autocomplete="off" placeholder="Paste the key from PCS" style="width:100%;margin-bottom:12px"><button class="primary" onclick="savePcsKey(this)">Save key</button></div>':'');
+        '<input id="s_pk" type="password" autocomplete="off" placeholder="Paste the key from PCS" style="width:100%;margin-bottom:12px"><button class="primary" onclick="savePcsKey(this)">Save key</button></div>'+
+        '<div class="card" style="max-width:640px;margin-top:18px"><label style="display:block;font-weight:500;margin-bottom:6px">Cloud review key</label>'+
+        '<p class="sub" style="margin:0 0 10px">'+(c.review_key_set?'Used by the review that runs in the cloud when the reading computer is off. It can only read review data and save review results. Only the system owner sees this box.':'No cloud review key yet.')+'</p>'+
+        (c.review_key_set?'<button onclick="copyReviewKey(this)">Copy key</button><input id="s_rk" type="text" readonly aria-label="Cloud review key" style="display:none;width:100%;margin-top:12px">':'')+'</div>':'');
   }).catch(fail);
 }
+function copyReviewKey(btn){ btn.disabled=true; call('getReviewKey').then(function(k){ btn.disabled=false; if(!k){ toast('No key saved'); return; }
+  var show=function(){ var i=$('s_rk'); i.style.display='block'; i.value=k; i.focus(); i.select(); toast('Select and copy the key'); };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(k).then(function(){ toast('Key copied'); }, show); else show(); }).catch(function(e){ btn.disabled=false; toast(e.message); }); }
 function savePcsKey(btn){ var v=$('s_pk').value.trim(); if(!v){ toast('Paste the key first'); return; } btn.disabled=true; btn.textContent='Saving…';
   call('setPcsApiKey', v).then(function(){ toast('PCS API key saved'); settingsView(); }).catch(function(e){ btn.disabled=false; btn.textContent='Save key'; toast(e.message); }); }
 function saveSettingsUI(){
@@ -691,7 +697,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-16k', NEW_BUILD=false;
+var BUILD='v2-2026-12-16l', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
