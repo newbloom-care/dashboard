@@ -655,7 +655,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-16a', NEW_BUILD=false;
+var BUILD='2026-12-16c', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1164,10 +1164,10 @@ function stateText(s){ var c=colourOf(s); if(!c) return '<span class="sub">–</
 var THEMES={'CP-CONTRA':'Care plans contradict each other','CP-COPY':'Reviews copied, not evaluated','CP-STALE':'Plan out of date or missing','RA':'Risk assessments','MCA-GAP':'Restriction with no MCA','MCA-QUAL':'Poor-quality MCA','LPA':'LPA not recorded properly','DOLS':'DoLS','MED':'Medicines','ESC':'Not escalated','NUT':'Nutrition and hydration','SKIN':'Skin and repositioning','PHOTO':'Photos and ID','MH':'Moving and handling','BEH':'Behaviour','SAFE':'Safeguarding','INC':'Incidents and accidents','FUND':'Funding and 1:1','REC':'Record keeping','REV':'Reviews'};
 function auditsHub(){
   swrView('aov', 'getAuditsOverview', function(d){
-    var h='<h1>Audits</h1><div class="sub">Every resident is audited automatically about every 90 days, highest-risk residents first. To move someone to the front, open their page and choose "Audit next".</div><div class="sub" style="margin-top:4px">'+(d.waiting?d.waiting+' audits waiting · about '+d.per_night+' completed each night'+(d.nights>1?' · around '+d.nights+' nights to clear the list':'')+'.':'No audits waiting.')+'</div>';
+    var h='<h1>Audits</h1><div class="sub">Every resident is audited automatically about every 90 days, highest-risk residents first. To move someone to the front, open their page and choose "Audit next".</div><div class="sub" style="margin-top:4px">'+(d.paused?'New audits are paused. Completed audits stay available below.':d.waiting?d.waiting+' audits waiting · about '+d.per_night+' completed each night'+(d.nights>1?' · around '+d.nights+' nights to clear the list':'')+'.':'No audits waiting.')+'</div>';
     var T=d.totals; if(T) h+='<div class="tiles four" style="margin:16px 0 6px">'+tile(T.done,'Audits completed','So far'+(T.since?', since '+T.since:'')+' · view all',{go:'#/audits/done'})+
       tile(T.residents_audited,'Residents audited',T.residents?'of '+T.residents+' in residence ('+Math.round(100*T.residents_audited/T.residents)+'%)':'')+
-      tile(d.waiting||0,'Waiting','About '+d.per_night+' done each night')+tile(T.urgent,'Urgent findings','Raised by audits so far',{colour:T.urgent?'var(--urgent)':''})+'</div>';
+      tile(d.waiting||0,'Waiting',d.paused?'Audits are paused':'About '+d.per_night+' done each night')+tile(T.urgent,'Urgent findings','Raised by audits so far',{colour:T.urgent?'var(--urgent)':''})+'</div>';
     h+='<div class="cards3">'+d.homes.map(function(x){ var pc=x.residents?Math.round(100*x.audited/x.residents):0;
       return '<div class="card hcard"><div class="hc-top"><b>'+esc(x.name)+'</b>'+(x.open_urgent?badge('urgent',x.open_urgent+' urgent open'):'')+'</div>'+
         '<div class="big">'+x.audited+'<span> of '+x.residents+' residents audited</span></div><div class="bar"><i style="width:'+pc+'%"></i></div>'+
@@ -1265,6 +1265,11 @@ function statusView(){
         return tile(rv+' / '+s.homes.length,'Branches reviewed today',upd?upd+' update'+(upd>1?'s':'')+' requested, in progress':'AI review complete',{colour:rv===s.homes.length?'':'var(--urgent)'}); })()+
       tile(s.audits.length,'Audits completed','Since 12:00 yesterday')+'</div>'+
 '';
+    if (s.diag){ var D=s.diag;
+      h+='<h2>Data check against PCS</h2><div class="sub" style="margin-bottom:8px">After each morning read the system compares every branch with PCS. Last checked '+esc(new Date(D.at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))+'. '+(D.ok?'Everything matches.':'')+'</div>';
+      if (!D.ok) h+='<div class="card" style="border-left:3px solid var(--urgent);margin-bottom:10px">'+D.problems.map(function(p){ return '<div>'+esc(p)+'</div>'; }).join('')+'</div>';
+      h+='<table><tr><th>Branch</th><th>Residents on PCS</th><th>On the dashboard</th><th class="hide-sm">Practice profiles left out</th><th>Result</th></tr>'+(D.homes||[]).map(function(x){
+        return '<tr><td>'+esc(x.name)+'</td><td>'+(x.error?'–':x.pcs)+'</td><td>'+(x.error?'–':x.ours)+'</td><td class="hide-sm">'+(x.error?'–':x.practice)+'</td><td>'+(x.error?badge('urgent','Could not check'):(x.missing||x.extra)?badge('urgent','Does not match'):badge('good','Matches'))+'</td></tr>'; }).join('')+'</table>'; }
     if (s.signin_expires) h+='<p class="sub">PCS sign-in valid until: '+esc(s.signin_expires)+'</p>';
     h+='<h2>Every branch</h2><table><tr><th>Branch</th><th>Last read</th><th>Last review</th><th>Now</th></tr>'+s.homes.map(function(x){
       var now=x.done?badge('good','Imported and reviewed today'):!x.read_today?badge('urgent','Not read today'):x.review_state==='behind'?badge('watch','Update requested, review pending'):badge('urgent','Not reviewed today');
