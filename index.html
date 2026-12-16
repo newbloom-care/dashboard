@@ -382,9 +382,14 @@ function settingsView(){
       '<p class="sub" style="margin:6px 0 16px">Whoever looks after the system: emails when PCS signs out, PCS refuses pages, the computer stops reporting, or a night run does not finish. Never sent to branch managers.</p>'+
 
       '<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:18px"><input id="s_tr" type="checkbox"'+on(c.show_trends)+' style="margin-top:3px"><span>Show the Trends tab on resident pages<div class="sub">Still being developed. Hidden for everyone while this is off.</div></span></label>'+
-      '<button class="primary" onclick="saveSettingsUI()">Save settings</button></div>';
+      '<button class="primary" onclick="saveSettingsUI()">Save settings</button></div>'+
+      (c.is_owner?'<div class="card" style="max-width:640px;margin-top:18px"><label style="display:block;font-weight:500;margin-bottom:6px">PCS API key</label>'+
+        '<p class="sub" style="margin:0 0 10px">'+(c.pcs_key_set?'A key is saved. Paste a new one to replace it.':'No key saved yet.')+' It is stored securely and never shown again. Only the system owner sees this box.</p>'+
+        '<input id="s_pk" type="password" autocomplete="off" placeholder="Paste the key from PCS" style="width:100%;margin-bottom:12px"><button class="primary" onclick="savePcsKey(this)">Save key</button></div>':'');
   }).catch(fail);
 }
+function savePcsKey(btn){ var v=$('s_pk').value.trim(); if(!v){ toast('Paste the key first'); return; } btn.disabled=true; btn.textContent='Saving…';
+  call('setPcsApiKey', v).then(function(){ toast('PCS API key saved'); settingsView(); }).catch(function(e){ btn.disabled=false; btn.textContent='Save key'; toast(e.message); }); }
 function saveSettingsUI(){
   call('saveSettings', { audits_per_night: $('s_apn').value, failure_alerts_to: $('s_fail').value, show_trends: $('s_tr').checked })
     .then(function(c){ SHOW_TRENDS=String(c.show_trends).toUpperCase()==='TRUE'; sdel('aov'); toast('Settings saved'); settingsView(); }).catch(function(e){ toast(e.message); });
@@ -655,7 +660,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-16c', NEW_BUILD=false;
+var BUILD='2026-12-16d', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
