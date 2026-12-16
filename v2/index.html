@@ -169,7 +169,7 @@
   .cq.done .cqn { background:#1f2a24; color:#fff; } .cq textarea { width:100%; min-height:38px; margin-top:8px; resize:none; overflow:hidden; }
   .progw { display:flex; align-items:center; gap:12px; margin:14px 0 6px; } .prog { flex:1; max-width:360px; height:6px; background:rgba(0,0,0,.08); border-radius:4px; overflow:hidden; } .prog i { display:block; height:100%; background:#1f2a24; transition:width .3s; }
   .stephd { display:flex; align-items:flex-start; gap:10px; margin:26px 0 10px; font-size:17px; font-weight:600; } .stephd > b { width:26px; height:26px; border-radius:50%; background:#1f2a24; color:#fff; font-size:13px; display:flex; align-items:center; justify-content:center; flex:none; }
-  .auhead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; } .lead { margin-top:10px; } details.more2 > summary { cursor:pointer; color:var(--mute); font-size:13px; margin-top:6px; }
+  .auhead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; } .lead { margin-top:10px; } details.more2 > summary { cursor:pointer; color:var(--mute); font-size:13px; margin-top:6px; }
   .rmenu { position:relative; } .rmenu > summary { list-style:none; cursor:pointer; } .rmenu > summary::-webkit-details-marker { display:none; }
   .rmenu > div { position:absolute; right:0; top:calc(100% + 6px); background:#fff; border-radius:10px; padding:6px; min-width:250px; z-index:6; box-shadow:0 8px 24px rgba(0,0,0,.12); }
   .rmenu > div a { display:block; padding:9px 10px; border-radius:6px; cursor:pointer; } .rmenu > div a:hover { background:rgba(0,0,0,.05); }
@@ -788,7 +788,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-16e', NEW_BUILD=false;
+var BUILD='v2-2026-12-16f', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1559,7 +1559,7 @@ function auditView(id, mode){
     $('app').innerHTML = (mode==='full' || !ready) ? auditFullHtml(a, id) : auditChecklist(a);
   }).catch(fail);
 }
-// The complete written report (what the Word files hold), on screen. Opened from Reports › Full report.
+// The full audit (what the Word files hold), on screen. Opened with View full audit.
 function auditFullHtml(a, id){
   {
     var T=function(t){ return a.items.filter(function(i){ return i.type===t; }); };
@@ -1579,7 +1579,7 @@ function auditFullHtml(a, id){
       return h+'</div>';
     } else {
       h+='<div class="dl noprint">'+(files.length?files.map(function(f,i){ return '<a class="btn'+(i?'':' primary')+'" href="'+esc(wordUrl(f.text))+'" title="Download Word file">'+esc(f.area)+'</a>'; }).join(''):
-        (a.docx_link?'<a class="btn primary" href="'+esc(wordUrl(a.docx_link))+'">Download Word file</a>':'<button class="primary" onclick="wordFromPage()">Download Word file</button>'))+'<button onclick="print()">Print</button></div>';
+        (a.docx_link?'<a class="btn primary" href="'+esc(wordUrl(a.docx_link))+'">Open as Word</a>':'<button class="primary" onclick="wordFromPage()">Open as Word</button>'))+'<button onclick="print()">Print</button></div>';
       if (a.next) h+='<div class="card noprint" style="margin-top:10px"><b style="font-weight:500">'+esc(a.next.stage||'Next review')+'</b> <span class="sub">'+(/requested|in progress/.test(a.next.status)?'scheduled for the overnight run.':'ready.')+'</span> <a onclick="nav(\'#/audit/'+a.next.audit_id+'\')">Open it</a></div>';
     }
     h+='<div class="side jump noprint">'+secs.map(function(s){ return '<a onclick="document.getElementById(\'au_'+s[0]+'\').scrollIntoView({behavior:\'smooth\'})">'+s[1]+'</a>'; }).join('')+'</div>';
@@ -1644,6 +1644,8 @@ function doneQuery(id, btn){ btn.disabled=true;
   call('saveAuditAnswer', id, 'Done – corrected in PCS', 'done – check PCS').then(function(){ Object.keys(BR).forEach(function(k){BR[k].t=0;});
     var c=$('cq_'+id); if(c){ c.classList.add('done'); c.querySelector('.cqn').textContent='✓'; btn.parentNode.innerHTML='<span class="sub">Marked done. PCS will be checked at the next review.</span>'; } updProg(); toast('Marked done');
   }).catch(function(e){ btn.disabled=false; toast(e.message); }); }
+// Print from the checklist prints the full audit, not the checklist: open it, wait for it to draw, then print.
+function auditPrintFull(id){ nav('#/audit/'+id+'/full'); var n=0, t=setInterval(function(){ n++; if(document.querySelector('.rep .dl')){ clearInterval(t); setTimeout(function(){ window.print(); },150); } else if(n>60) clearInterval(t); },250); }
 function auditChecklist(a){
   var T=function(t){ return a.items.filter(function(i){ return i.type===t; }); };
   var urgent=T('urgent'), important=T('important'), minor=T('minor'), mca=T('mca'), qs=T('question'), plan=T('plan'), outs=T('outstanding'), corr=T('corrected'), pos=T('positive'), files=T('file');
@@ -1651,9 +1653,11 @@ function auditChecklist(a){
   var openQ=qs.filter(function(q){ return !String(q.answer||'').trim(); });
   var h='<div class="crumbs noprint"><a onclick="history.back()">‹ Back</a></div>';
   h+='<div class="auhead"><div><h1>'+esc(a.name)+'</h1><div class="sub">'+esc(a.stage||'Audit')+(a.room?' · Room '+esc(a.room):'')+' · '+esc(a.home||'')+' · '+esc(a.requested_on||'')+'</div></div>';
-  h+='<details class="rmenu noprint"><summary class="btn">Reports</summary><div>'+files.map(function(f){ return '<a href="'+esc(wordUrl(f.text))+'">'+esc(f.area)+' <span class="sub">Word</span></a>'; }).join('')+
-    (!files.length&&a.docx_link?'<a href="'+esc(wordUrl(a.docx_link))+'">Audit report <span class="sub">Word</span></a>':'')+
-    '<a onclick="nav(\'#/audit/'+a.audit_id+'/full\')">Full report on screen</a><a onclick="nav(\'#/resident/'+a.resident_id+'/today\')">'+esc(firstName)+'\'s page</a></div></details></div>';
+  // One step to the whole audit: View full audit, with Open as Word and Print beside it.
+  var wordBtn=files.length>1?'<details class="rmenu"><summary class="btn">Open as Word</summary><div>'+files.map(function(f){ return '<a href="'+esc(wordUrl(f.text))+'">'+esc(f.area)+'</a>'; }).join('')+'</div></details>'
+    :files.length===1?'<a class="btn" href="'+esc(wordUrl(files[0].text))+'">Open as Word</a>':a.docx_link?'<a class="btn" href="'+esc(wordUrl(a.docx_link))+'">Open as Word</a>':'';
+  h+='<div class="actions noprint" style="margin-top:0"><a class="btn primary" onclick="nav(\'#/audit/'+a.audit_id+'/full\')">View full audit</a>'+wordBtn+'<button onclick="auditPrintFull(\''+a.audit_id+'\')">Print</button></div></div>';
+  h+='<div class="sub noprint" style="margin-top:6px"><a onclick="nav(\'#/resident/'+a.resident_id+'/today\')" style="text-decoration:underline;text-underline-offset:3px">Open '+esc(firstName)+'\'s page</a></div>';
   var main=stage2?[].concat(urgent,outs,plan,important,mca,minor):urgent, all=main.length+qs.length, done=main.filter(isDone).length+(qs.length-openQ.length);
   h+='<div id="prog" class="progw" data-act="'+(stage2?'actions':'urgent actions')+'"><div class="prog"><i style="width:'+(all?Math.round(100*done/all):100)+'%"></i></div><span class="sub">'+progText(main.filter(isDone).length, main.length, qs.length-openQ.length, qs.length, stage2?'actions':'urgent actions')+'</span></div>';
   h+='<div class="sub howau noprint">'+(stage2?'This is the follow-up audit: it checks whether PCS now matches the answers staff gave. Tick each action as it is put right.'
