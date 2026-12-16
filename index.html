@@ -393,7 +393,7 @@ function sdel(k){ try { sessionStorage.removeItem('nb:'+k); } catch(e){} }
 function ssGet(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }
 function ssSet(k,v){ try { if(v===null) sessionStorage.removeItem(k); else sessionStorage.setItem(k,v); } catch(e){} }
 // Audit status in plain words: waiting on the list, being done, or finished.
-function auditStatus(s){ s=String(s||''); if(/requested/.test(s)) return '<span class="sub">Waiting</span>'; if(/in progress/.test(s)) return '<span class="sub">In progress</span>'; return esc(s.charAt(0).toUpperCase()+s.slice(1)); }
+function auditStatus(s){ s=String(s||''); if(/requested/.test(s)) return '<span class="sub">Waiting</span>'; if(/in progress/.test(s)) return '<span class="sub">In progress</span>'; if(/ready|complete|done/i.test(s)) return 'Completed'; return esc(s.charAt(0).toUpperCase()+s.slice(1)); }
 // ---------- Admin: preview the branch manager view (read-only) ----------
 function pickPreview(){
   document.querySelectorAll('#top details[open]').forEach(function(d){ d.open=false; });
@@ -538,7 +538,7 @@ function route(){
   if (v==='audit') return auditView(ROUTE[1], ROUTE[2]);
   if (v==='clarifications') return clarView();
   if (v==='careplan') return carePlanView(ROUTE[1]);
-  if (v==='audits') return ROUTE[1] ? homeAuditView(ROUTE[1]) : auditsHub();
+  if (v==='audits') return ROUTE[1]==='done' ? doneAudits() : ROUTE[1] ? homeAuditView(ROUTE[1]) : auditsHub();
   if (v==='governance') return governanceView(ROUTE[1], ROUTE[2], ROUTE[3]);
   if (v==='forms') return formsHub();
   if (v==='residents') return residentsHub();
@@ -655,7 +655,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-11b', NEW_BUILD=false;
+var BUILD='2026-12-16a', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1165,7 +1165,7 @@ var THEMES={'CP-CONTRA':'Care plans contradict each other','CP-COPY':'Reviews co
 function auditsHub(){
   swrView('aov', 'getAuditsOverview', function(d){
     var h='<h1>Audits</h1><div class="sub">Every resident is audited automatically about every 90 days, highest-risk residents first. To move someone to the front, open their page and choose "Audit next".</div><div class="sub" style="margin-top:4px">'+(d.waiting?d.waiting+' audits waiting · about '+d.per_night+' completed each night'+(d.nights>1?' · around '+d.nights+' nights to clear the list':'')+'.':'No audits waiting.')+'</div>';
-    var T=d.totals; if(T) h+='<div class="tiles four" style="margin:16px 0 6px">'+tile(T.done,'Audits completed','So far'+(T.since?', since '+T.since:''))+
+    var T=d.totals; if(T) h+='<div class="tiles four" style="margin:16px 0 6px">'+tile(T.done,'Audits completed','So far'+(T.since?', since '+T.since:'')+' · view all',{go:'#/audits/done'})+
       tile(T.residents_audited,'Residents audited',T.residents?'of '+T.residents+' in residence ('+Math.round(100*T.residents_audited/T.residents)+'%)':'')+
       tile(d.waiting||0,'Waiting','About '+d.per_night+' done each night')+tile(T.urgent,'Urgent findings','Raised by audits so far',{colour:T.urgent?'var(--urgent)':''})+'</div>';
     h+='<div class="cards3">'+d.homes.map(function(x){ var pc=x.residents?Math.round(100*x.audited/x.residents):0;
@@ -1173,6 +1173,7 @@ function auditsHub(){
         '<div class="big">'+x.audited+'<span> of '+x.residents+' residents audited</span></div><div class="bar"><i style="width:'+pc+'%"></i></div>'+
         '<div class="sub" style="margin:6px 0 12px">Last 90 days'+(x.pending?' · '+x.pending+' waiting':'')+'</div>'+
         '<div class="actions" style="margin-top:0"><a class="btn" onclick="nav(\'#/audits/'+x.home_id+'\')">Location report</a></div></div>'; }).join('')+'</div>';
+    h+='<div class="actions" style="margin:18px 0 0"><button class="primary" onclick="nav(\'#/audits/done\')">View all completed audits</button></div>';
     h+='<h2>Recent audits</h2>'+(d.recent.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Status</th><th>Findings</th><th class="hide-sm">Completed</th></tr>'+d.recent.map(function(a){
       return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name)+'</b><div class="sub">Room '+esc(a.room)+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td>'+auditStatus(a.status)+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important'):'')+'</td><td class="hide-sm nw">'+(a.completed?esc(a.completed):'<span class="sub">requested '+esc(a.requested_on)+'</span>')+'</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. Open a resident and choose Request full audit, or audit a whole location above.</p>');
     h+='<div id="grp_sum"></div>';
@@ -1188,6 +1189,25 @@ function auditsHub(){
     };
     if (gs) drawGs(gs);
     call('getGroupAuditSummary').then(function(g){ sput('gas', g); if (!gs || JSON.stringify(g)!==JSON.stringify(gs)) drawGs(g); }).catch(function(){});
+  });
+}
+// Completed audits: every finished audit, filter by branch, search by name or room, open any one.
+function doneAudits(){
+  swrView('cad', 'getCompletedAudits', function(d){
+    var F=window.__CAF||{home:'',q:'',n:50};
+    var h='<div class="crumbs"><a onclick="nav(\'#/audits\')">Audits</a><span>›</span>Completed audits</div><h1>Completed audits</h1><div class="sub">Every finished audit, newest first. Open one to read the full audit, its findings and record queries.</div>'+
+      '<div class="dl noprint" style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0"><select id="cafH" onchange="window.__CAF.home=this.value;window.__CAF.n=50;doneAudits()"><option value="">All branches</option>'+d.homes.map(function(x){ return '<option value="'+x.home_id+'"'+(F.home===x.home_id?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('')+'</select>'+
+      '<input id="cafQ" placeholder="Search name or room" value="'+esc(F.q)+'" oninput="clearTimeout(window.__CAT);var v=this.value;window.__CAT=setTimeout(function(){window.__CAF.q=v;window.__CAF.n=50;doneAudits();var e=$(\'cafQ\');if(e){e.focus();e.setSelectionRange(v.length,v.length);}},300)" style="min-width:220px">'+
+      '<button onclick="print()">Print</button></div>';
+    window.__CAF=F;
+    var q=F.q.toLowerCase(), L=d.audits.filter(function(a){ return (!F.home||a.home_id===F.home)&&(!q||(a.name+' '+a.room).toLowerCase().indexOf(q)>=0); });
+    var U=L.reduce(function(s,a){ return s+a.urgent; },0), I=L.reduce(function(s,a){ return s+a.important; },0);
+    h+='<div class="tiles four" style="margin:6px 0 16px">'+tile(L.length,'Audits completed',F.home?'At this branch':'All branches')+tile(U,'Urgent findings','Across these audits',{colour:U?'var(--urgent)':''})+tile(I,'Important findings','Across these audits')+tile(L.reduce(function(s,a){ return s+a.questions; },0),'Record queries','Raised by these audits')+'</div>';
+    h+=L.length?'<table><tr><th>Resident</th><th class="hide-sm">Branch</th><th>Completed</th><th>Findings</th><th class="hide-sm">Queries</th></tr>'+L.slice(0,F.n).map(function(a){
+      return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td><b style="font-weight:500">'+esc(a.name||'Resident')+'</b><div class="sub">Room '+esc(a.room||'–')+'</div></td><td class="hide-sm">'+esc(a.home)+'</td><td class="nw">'+esc(a.completed)+'</td><td>'+(a.urgent?badge('urgent',a.urgent+' urgent')+' ':'')+(a.important?badge('action',a.important+' important')+' ':'')+(a.minor?'<span class="sub">'+a.minor+' minor</span>':'')+(!a.urgent&&!a.important&&!a.minor?'<span class="sub">None</span>':'')+'</td><td class="hide-sm">'+(a.questions||'–')+'</td></tr>'; }).join('')+'</table>'+
+      (L.length>F.n?'<div class="actions noprint" style="margin-top:12px"><button onclick="window.__CAF.n+=50;doneAudits()">Show more ('+(L.length-F.n)+' more)</button></div>':'')
+      :'<div class="card">No completed audits match.</div>';
+    $('app').innerHTML=h;
   });
 }
 function auditHome(id){ var name=((HOMES.filter(function(h){ return h.home_id===id; })[0])||{}).name||'this branch';
