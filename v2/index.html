@@ -451,6 +451,7 @@ input:focus, select:focus, textarea:focus{ box-shadow:inset 0 0 0 1.5px var(--ac
 .v2toast{ border-radius:8px; background:var(--ink); } .v2toast.err{ background:var(--urgent); }
 .sk{ border-radius:12px; background:rgba(27,31,28,.05); }
 @media (max-width:980px){ .topbar{ padding:8px 16px; } .tright .search input{ width:150px; } main{ padding:0 16px 40px !important; } #askDrawer{ width:100vw; max-width:100vw; } }
+.sk, .tile.sk{ background:rgba(27,31,28,.05) !important; box-shadow:none !important; }
 
 .v2pill{border:0;cursor:pointer;padding:4px 10px;font-weight:400}
 </style>
@@ -787,7 +788,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-16d', NEW_BUILD=false;
+var BUILD='v2-2026-12-16e', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
