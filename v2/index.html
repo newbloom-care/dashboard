@@ -333,6 +333,7 @@
   /* v2: calm, sharp, fast. Small transitions 120-200ms, no bounce; reduced motion is handled by the global rule. */
   .v2pill{position:fixed;left:14px;bottom:12px;z-index:40;font-size:11.5px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(47,111,94,.25);color:#2f6f5e;white-space:nowrap}
   @media print{.v2pill{display:none}}
+  .bbar,.bhead{display:none}
   /* loading placeholders shaped like the page that is coming, so nothing jumps when the data arrives */
   .sk{position:relative;overflow:hidden;background:rgba(20,22,26,.06);border-radius:14px;box-shadow:none}
   .sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:skm 1.3s ease-in-out infinite}
@@ -466,6 +467,20 @@ select{ background-color:var(--paper); color:var(--ink); }
 .bcard, .tile, .person, .hcard{ min-width:0; } .bcn, .person .nm{ overflow-wrap:anywhere; }
 .v2skip{ position:fixed; left:12px; top:-60px; z-index:400; background:var(--ink); color:#fff; padding:8px 16px; border-radius:8px; font-size:14px; transition:top .12s var(--ease); } .v2skip:focus{ top:12px; text-decoration:none; }
 h1.hello, .fit .fithd h1.hello{ letter-spacing:-.02em; } h1{ letter-spacing:-.015em; } .tile .v, .fit .tile .v, .bcnums b{ letter-spacing:-.01em; }
+
+/* ---- Unslop pass 2 (16 Dec): the branch board becomes the handover ledger, the one detailed thing on Today ----
+   One ruled row per branch instead of eleven equal cards. The bar is the moment: red is urgent, grey is action required,
+   both to the same scale across branches, so the heaviest branch is obvious before reading a number. */
+.bgrid{ display:block; background:var(--paper); border-radius:12px; box-shadow:0 0 0 1px var(--hair); overflow:hidden; margin-top:12px; }
+.bhead, .bcard{ display:grid; grid-template-columns:minmax(220px,1.1fr) minmax(140px,1.5fr) repeat(4,72px); column-gap:16px; align-items:center; padding:0 20px; }
+.bhead{ height:36px; font-size:12.5px; color:var(--mute); border-bottom:1px solid var(--hair); } .bhead span:nth-child(n+3){ text-align:right; }
+.bcard{ min-height:36px; gap:0 16px; border-radius:0; box-shadow:none !important; background:none !important; border-bottom:1px solid var(--hair2); transition:background-color .12s var(--ease); }
+.bcard:last-child{ border-bottom:0; } .bcard:hover{ background:var(--raised) !important; box-shadow:none !important; } .bcard:focus-visible{ outline-offset:-2px; }
+.bch{ flex-direction:row; align-items:baseline; justify-content:space-between; gap:12px; min-width:0; } .bcn{ font-size:14.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .bcs{ white-space:nowrap; flex:none; }
+.bbar{ display:flex; height:6px; border-radius:3px; background:var(--raised); overflow:hidden; } .bbar i{ display:block; background:var(--urgent); } .bbar u{ display:block; background:var(--faint); margin-left:2px; border-radius:0 3px 3px 0; text-decoration:none; }
+.bcnums{ display:contents; } .bcnums > div{ text-align:right; } .bcnums b{ font-size:15px; font-weight:500; letter-spacing:0; line-height:36px; } .bcnums .u b{ font-weight:600; } .bcnums small{ display:none; }
+#askTab svg{ display:none; }
+@media (max-width:820px){ .bhead{ display:none; } .bcard{ grid-template-columns:repeat(4,1fr); padding:12px 16px; row-gap:8px; } .bch, .bbar{ grid-column:1 / -1; } .bcnums > div{ text-align:left; } .bcnums b{ line-height:1.2; font-size:18px; } .bcnums small{ display:block; } }
 
 .v2pill{border:0;cursor:pointer;padding:4px 10px;font-weight:400}
 </style>
@@ -802,7 +817,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-16h', NEW_BUILD=false;
+var BUILD='v2-2026-12-16i', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1857,13 +1872,25 @@ if (RESET) showReset(); else if (TOKEN) start(); else showSignIn();
 <script id="v2lookjs">
 /* Two looks, one page: the new design is a stylesheet on top, so it can be switched off to compare. The choice is remembered on this device only. */
 (function(){ var el=document.getElementById('v2design'), b=document.getElementById('v2look'), tc=document.querySelector('meta[name=theme-color]'), tc0=tc&&tc.getAttribute('content');
-  function set(on){ if(el) el.disabled=!on; if(b){ b.textContent='Version 2 · '+(on?'new design':'current design'); b.setAttribute('aria-pressed',on?'true':'false'); } if(tc) tc.setAttribute('content',on?'#f5f5f3':tc0); try{ localStorage.setItem('nb_v2_look',on?'new':'current'); }catch(e){} }
+  function set(on){ if(el) el.disabled=!on; dress(); if(b){ b.textContent='Version 2 · '+(on?'new design':'current design'); b.setAttribute('aria-pressed',on?'true':'false'); } if(tc) tc.setAttribute('content',on?'#f5f5f3':tc0); try{ localStorage.setItem('nb_v2_look',on?'new':'current'); }catch(e){} }
+  // The new design names the day instead of greeting, and draws the branch board as a ledger with a bar per branch.
+  function dress(){ var on=el&&!el.disabled, h=document.querySelector('h1.hello');
+    if(h){ if(on&&!h.getAttribute('data-v1')&&/^Good (morning|afternoon|evening)/.test(h.textContent)){ h.setAttribute('data-v1',h.textContent);
+        h.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',weekday:'long',day:'numeric',month:'long'}).format(new Date()); }
+      else if(!on&&h.getAttribute('data-v1')){ h.textContent=h.getAttribute('data-v1'); h.removeAttribute('data-v1'); } }
+    var g=document.querySelector('.bgrid'); if(!g||g.querySelector('.bbar')) return;
+    var cards=[].slice.call(g.querySelectorAll('.bcard')), num=function(c,i){ var b=c.querySelectorAll('.bcnums b')[i]; return b?Number(b.textContent)||0:0; };
+    var max=Math.max.apply(null,cards.map(function(c){ return num(c,0)+num(c,1); }).concat([1]));
+    cards.forEach(function(c){ var u=num(c,0), a=num(c,1), bar=document.createElement('div'); bar.className='bbar'; bar.setAttribute('aria-hidden','true');
+      var i=document.createElement('i'), k=document.createElement('u'); i.style.width=(100*u/max).toFixed(1)+'%'; k.style.width=(100*a/max).toFixed(1)+'%'; if(u) bar.appendChild(i); if(a) bar.appendChild(k);
+      var n=c.querySelector('.bcnums'); c.insertBefore(bar,n); });
+    if(!g.querySelector('.bhead')){ var hd=document.createElement('div'); hd.className='bhead'; ['Branch','Urgent against action required','Urgent','Action','New','Queries'].forEach(function(t){ var s=document.createElement('span'); s.textContent=t; hd.appendChild(s); }); g.insertBefore(hd,g.firstChild); } }
   var saved=null; try{ saved=localStorage.getItem('nb_v2_look'); }catch(e){}
   set(saved!=='current'); window.v2Look=function(){ set(el&&el.disabled); };
   // From the interface review: name the unlabelled fields and add a skip link.
   function label(){ var q=document.getElementById('q'); if(q&&!q.getAttribute('aria-label')){ q.setAttribute('aria-label','Find a resident'); q.setAttribute('name','resident-search'); q.setAttribute('spellcheck','false'); }
     [].forEach.call(document.querySelectorAll('textarea:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select:not([aria-label])'),function(e){ if(e.closest('label')) return; var p=e.getAttribute('placeholder'); if(p) e.setAttribute('aria-label',p.replace(/…$/,'')); }); }
-  label(); var lt=null; new MutationObserver(function(){ clearTimeout(lt); lt=setTimeout(label,300); }).observe(document.body,{childList:true,subtree:true});
+  label(); dress(); var lt=null; new MutationObserver(function(){ dress(); clearTimeout(lt); lt=setTimeout(label,300); }).observe(document.body,{childList:true,subtree:true});
   var app=document.getElementById('app'); if(app){ var sk=document.createElement('a'); sk.className='v2skip'; sk.href='#app'; sk.textContent='Skip to the page'; sk.onclick=function(e){ e.preventDefault(); app.setAttribute('tabindex','-1'); app.focus(); }; document.body.insertBefore(sk,document.body.firstChild); }
 })();
 </script>
