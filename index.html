@@ -660,7 +660,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-16f', NEW_BUILD=false;
+var BUILD='2026-12-16g', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1283,6 +1283,12 @@ function statusView(){
         (N.error?'<tr><td>Care notes</td><td colspan="3">'+esc(N.error)+'</td></tr>':N.day?'<tr><td>Care notes on '+esc(N.day)+'</td><td>'+C.v1_notes+'</td><td>'+C.v2_notes+'</td><td>'+C.notes_close+' of '+C.residents+' residents within 5%</td></tr>'+
           '<tr><td>Fluid drunk (ml)</td><td>'+C.v1_fluid+'</td><td>'+C.v2_fluid+'</td><td>'+C.fluid_same+' of '+C.residents+' residents identical</td></tr>'+
           '<tr><td>Daily checks agree</td><td colspan="2" class="sub">wash, pad checks, teeth</td><td>'+C.wash_same+' / '+C.pad_same+' / '+C.teeth_same+' of '+C.residents+'</td></tr>':'')+'</table>'; }
+    if (s.v2r||s.v2a){ var VR=s.v2r||{}, VA=s.v2a||{}, vb=VR.branches||{}, ab=VA.branches||{}, names=Object.keys(vb).length?Object.keys(vb):Object.keys(ab), when=function(x){ return x?new Date(x).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'not yet'; };
+      h+='<h2>Version 2 records (PCS API, no Chrome)</h2><div class="sub" style="margin-bottom:8px">Incidents, care plans and risk assessments read straight from PCS by Google, with no computer or sign-in. Records read '+esc(when(VR.at))+'; risk assessments read '+esc(when(VA.at))+'. The reviews still use the current system until the two have been compared.</div>';
+      var vp=(VR.problems||[]).concat(VA.problems||[]); if (vp.length) h+='<div class="card" style="border-left:3px solid var(--urgent);margin-bottom:10px">'+vp.map(function(p){ return '<div>'+esc(p)+'</div>'; }).join('')+'</div>';
+      var nn=function(v){ return v===undefined||v===null?'–':v; };
+      h+='<table><tr><th>Branch</th><th>Incidents, 14 days</th><th>Care plans</th><th>Plan reviews overdue</th><th class="hide-sm">Current risk assessments</th><th class="hide-sm">Assessment reviews overdue</th></tr>'+names.map(function(k){ var r=vb[k]||{}, a=ab[k]||{};
+        return '<tr><td>'+esc(k)+'</td><td>'+nn(r.incidents)+'</td><td>'+nn(r.plans)+'</td><td>'+nn(r.plans_overdue)+'</td><td class="hide-sm">'+nn(a.current)+'</td><td class="hide-sm">'+nn(a.overdue)+'</td></tr>'; }).join('')+'</table>'; }
     if (s.signin_expires) h+='<p class="sub">PCS sign-in valid until: '+esc(s.signin_expires)+'</p>';
     h+='<h2>Every branch</h2><table><tr><th>Branch</th><th>Last read</th><th>Last review</th><th>Now</th></tr>'+s.homes.map(function(x){
       var now=x.done?badge('good','Imported and reviewed today'):!x.read_today?badge('urgent','Not read today'):x.review_state==='behind'?badge('watch','Update requested, review pending'):badge('urgent','Not reviewed today');
