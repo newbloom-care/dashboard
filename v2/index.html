@@ -299,7 +299,7 @@
 .akh{position:relative;display:flex;align-items:center;gap:12px;padding:18px 18px 12px}
 .akorb{width:38px;height:38px;flex:none;border-radius:50%;background:radial-gradient(circle at 32% 28%,#d9f3e8 0,#7cc3a7 35%,#2f6f5e 75%,#1d4339 100%);box-shadow:inset 0 -4px 10px rgba(0,0,0,.18),0 6px 16px -6px rgba(47,111,94,.7)}
 .akt{font-weight:650;font-size:17px;letter-spacing:-.2px}.aks{color:var(--ink2,#4f5550);opacity:.75;font-size:12.5px;margin-top:1px}
-.akx{margin-left:auto;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.8);background:rgba(255,255,255,.55);color:var(--ink2,#4f5550);font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center;transition:background .15s}.akx:hover{background:rgba(255,255,255,.9)}
+.akx{margin-left:auto;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.8);background:rgba(255,255,255,.55);color:var(--ink2,#4f5550);font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center;transition:background .15s}.akx:hover{background:rgba(255,255,255,.9)}#askDrawer .akx{padding:0;flex:none;line-height:0}.akx svg{display:block;width:14px;height:14px}
 .akscope{position:relative;margin:0 18px 6px;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 14px;border-radius:999px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.8);font-size:12.5px;color:var(--ink2,#4f5550)}
 .akscope select{flex:1;font:inherit;font-weight:600;color:var(--ink,#1b1f1c);border:0;background:transparent;padding:6px 4px;outline:0;cursor:pointer}
 .aklog{position:relative;flex:1;overflow-y:auto;padding:14px 18px 10px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
@@ -690,7 +690,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-16b', NEW_BUILD=false;
+var BUILD='v2-2026-12-16c', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1367,7 +1367,7 @@ function askPanel(){ var d=$('askDrawer'); if(!d) return; var k=ASKC.home+'|'+AS
   var opts=(ASKC.res?'<option value="res" selected>'+esc(ASKC.label)+' ('+esc(ASKC.homeName)+')</option>':'')+(HOMES.length>1?'<option value="ALL"'+(ASKC.home==='ALL'?' selected':'')+'>All branches</option>':'')+HOMES.map(function(x){ return '<option value="'+x.home_id+'"'+(!ASKC.res&&x.home_id===ASKC.home?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('');
   var ideas=ASKC.res?['How much did they drink yesterday?','Any falls in the last month?','When was the care plan last reviewed?']:ASKC.home==='ALL'?['Which branches had falls in the last 24 hours?','Where were open wounds reviewed late?','Which branch has the most residents under fluid target yesterday?']:['Who refused personal care yesterday?','Any falls in the last 24 hours?','Which residents drank under target yesterday?'];
   var name=esc(ASKC.res?ASKC.label:ASKC.homeName);
-  d.innerHTML='<div class="akh"><div class="akorb"></div><div><div class="akt">Ask PCS</div><div class="aks">Answers only from PCS records</div></div><button class="akx" onclick="askClose()" aria-label="Close">✕</button></div>'+
+  d.innerHTML='<div class="akh"><div class="akorb"></div><div><div class="akt">Ask PCS</div><div class="aks">Answers only from PCS records</div></div><button class="akx" onclick="askClose()" aria-label="Close"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button></div>'+
     '<div class="akscope"><span>About</span><select onchange="askScope(this.value)" aria-label="What to ask about">'+opts+'</select></div>'+
     '<div class="aklog" id="askLog"></div>'+
     '<div class="akin"><textarea id="askQ" rows="1" placeholder="Ask about '+name+'…" oninput="this.style.height=\'auto\';this.style.height=Math.min(this.scrollHeight,140)+\'px\'" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askSend(\''+ASKC.home+'\',\''+ASKC.res+'\');}"></textarea>'+
