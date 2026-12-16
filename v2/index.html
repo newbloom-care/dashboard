@@ -357,6 +357,7 @@
   .v2toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,8px);opacity:0;display:flex;gap:8px;align-items:center;max-width:min(92vw,520px);background:#1d2420;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:300;transition:opacity .15s ease,transform .15s ease;box-shadow:0 10px 30px -12px rgba(0,0,0,.5)}
   .v2toast.on{opacity:1;transform:translate(-50%,0)}.v2toast.err{background:#7d241d}.v2toast i{font-style:normal;font-weight:600}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style id="v2design">
 /* ---- Version 2 design: the handover sheet ----
    Direction. Product: each morning's oversight of eleven care homes for the owner and operations managers.
@@ -367,7 +368,9 @@
   --ink:#1b1f1c; --ink2:#4c524d; --mute:#6b716b; --faint:#a3a8a3; --acc:#2f6f5e; --acc2:#255a4c;
   --urgent:#b42318; --action:#b25e09; --watch:#2f5fb3; --good:#2c7a4b; --none:#b4b8b4;
   --rule:var(--hair); --rule2:var(--hair2); --edge:var(--hair); --glass2:var(--paper); --blue:var(--acc);
-  --mono:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace; --ease:cubic-bezier(.2,.7,.2,1); }
+  /* Type: Atkinson Hyperlegible, drawn by the Braille Institute so similar letters and numbers cannot be mistaken for each other. Right for room numbers, doses and times read at a glance. */
+  --text:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif; --disp:var(--text);
+  --mono:'Atkinson Hyperlegible Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace; --ease:cubic-bezier(.2,.7,.2,1); }
 body{ background:var(--page) !important; font-size:15px; font-variant-numeric:tabular-nums; }
 :focus-visible{ outline:2px solid var(--acc); outline-offset:2px; border-radius:8px; }
 /* top bar: densest part of the app, quiet */
@@ -452,6 +455,17 @@ input:focus, select:focus, textarea:focus{ box-shadow:inset 0 0 0 1.5px var(--ac
 .sk{ border-radius:12px; background:rgba(27,31,28,.05); }
 @media (max-width:980px){ .topbar{ padding:8px 16px; } .tright .search input{ width:150px; } main{ padding:0 16px 40px !important; } #askDrawer{ width:100vw; max-width:100vw; } }
 .sk, .tile.sk{ background:rgba(27,31,28,.05) !important; box-shadow:none !important; }
+
+/* ---- from the interface review (Web Interface Guidelines) ---- */
+body{ font-family:var(--text); letter-spacing:0; } .chart text{ font-family:var(--text); }
+h1, h2, .alert .t, .ckt{ text-wrap:balance; } .sub, .alert .detail p, .note{ text-wrap:pretty; }
+a, button, summary, .click, .bcard, .tile.click, input, select, textarea{ touch-action:manipulation; -webkit-tap-highlight-color:rgba(47,111,94,.12); }
+#askDrawer, .aklog, .ddp, .fit .scroll{ overscroll-behavior:contain; }
+h1, h2, h3{ scroll-margin-top:80px; }
+select{ background-color:var(--paper); color:var(--ink); }
+.bcard, .tile, .person, .hcard{ min-width:0; } .bcn, .person .nm{ overflow-wrap:anywhere; }
+.v2skip{ position:fixed; left:12px; top:-60px; z-index:400; background:var(--ink); color:#fff; padding:8px 16px; border-radius:8px; font-size:14px; transition:top .12s var(--ease); } .v2skip:focus{ top:12px; text-decoration:none; }
+h1.hello, .fit .fithd h1.hello{ letter-spacing:-.02em; } h1{ letter-spacing:-.015em; } .tile .v, .fit .tile .v, .bcnums b{ letter-spacing:-.01em; }
 
 .v2pill{border:0;cursor:pointer;padding:4px 10px;font-weight:400}
 </style>
@@ -788,7 +802,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-16f', NEW_BUILD=false;
+var BUILD='v2-2026-12-16g', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1842,10 +1856,15 @@ if (RESET) showReset(); else if (TOKEN) start(); else showSignIn();
 </script>
 <script id="v2lookjs">
 /* Two looks, one page: the new design is a stylesheet on top, so it can be switched off to compare. The choice is remembered on this device only. */
-(function(){ var el=document.getElementById('v2design'), b=document.getElementById('v2look');
-  function set(on){ if(el) el.disabled=!on; if(b){ b.textContent='Version 2 · '+(on?'new design':'current design'); b.setAttribute('aria-pressed',on?'true':'false'); } try{ localStorage.setItem('nb_v2_look',on?'new':'current'); }catch(e){} }
+(function(){ var el=document.getElementById('v2design'), b=document.getElementById('v2look'), tc=document.querySelector('meta[name=theme-color]'), tc0=tc&&tc.getAttribute('content');
+  function set(on){ if(el) el.disabled=!on; if(b){ b.textContent='Version 2 · '+(on?'new design':'current design'); b.setAttribute('aria-pressed',on?'true':'false'); } if(tc) tc.setAttribute('content',on?'#f5f5f3':tc0); try{ localStorage.setItem('nb_v2_look',on?'new':'current'); }catch(e){} }
   var saved=null; try{ saved=localStorage.getItem('nb_v2_look'); }catch(e){}
   set(saved!=='current'); window.v2Look=function(){ set(el&&el.disabled); };
+  // From the interface review: name the unlabelled fields and add a skip link.
+  function label(){ var q=document.getElementById('q'); if(q&&!q.getAttribute('aria-label')){ q.setAttribute('aria-label','Find a resident'); q.setAttribute('name','resident-search'); q.setAttribute('spellcheck','false'); }
+    [].forEach.call(document.querySelectorAll('textarea:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select:not([aria-label])'),function(e){ if(e.closest('label')) return; var p=e.getAttribute('placeholder'); if(p) e.setAttribute('aria-label',p.replace(/…$/,'')); }); }
+  label(); var lt=null; new MutationObserver(function(){ clearTimeout(lt); lt=setTimeout(label,300); }).observe(document.body,{childList:true,subtree:true});
+  var app=document.getElementById('app'); if(app){ var sk=document.createElement('a'); sk.className='v2skip'; sk.href='#app'; sk.textContent='Skip to the page'; sk.onclick=function(e){ e.preventDefault(); app.setAttribute('tabindex','-1'); app.focus(); }; document.body.insertBefore(sk,document.body.firstChild); }
 })();
 </script>
 </body>
