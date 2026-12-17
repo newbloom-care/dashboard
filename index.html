@@ -666,7 +666,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='2026-12-17a', NEW_BUILD=false;
+var BUILD='2026-12-17b', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -859,7 +859,11 @@ function bAlerts(d, sub){
   return h;
 }
 var PCS='https://care.personcentredsoftware.com';
-function pcsPage(a, homeId){
+// PCS opens a resident under whichever branch was last chosen in that browser, so links go through PCS's own
+// branch-aware address (cid = the resident's branch). 17 Dec 2026.
+function pcsUrl(u, homeId){ u=String(u||''); if(!homeId||u.indexOf('personcentredsoftware')<0) return u; var m=u.match(/\/(?:Monitor|MCM)\/ServiceUser\/Details\/([0-9a-f-]{36})/i); if(m) return PCS+'/MCM/ServiceUser/Details/'+m[1]+'?cid='+homeId; if(/\/MCM\//.test(u) && !/[?&]cid=/.test(u)) return u+(u.indexOf('?')<0?'?':'&')+'cid='+homeId; return u; }
+function pcsPage(a, homeId){ var p=pcsPage0(a, homeId); p.url=pcsUrl(p.url, homeId||a.home_id); return p; }
+function pcsPage0(a, homeId){
   var t=(a.kind+' '+a.title).toLowerCase(), r=a.resident_id;
   if (!r) return { url: PCS+'/MCM/LocationReports/OccupancyReport/'+homeId, label:'View in PCS' };
   if (/incident|fall|accident|sign(ed)? off/.test(t)) return { url: PCS+'/MCM/ProcessReports/IncidentReport/'+homeId+'?cid='+homeId, label:'View incidents in PCS' };
@@ -1082,7 +1086,7 @@ function drawResident(id, tab, d){
     var r=d.resident; if (r.avatar) AV[id]=r.avatar; askCtx(r.home_id, id, (r.name||r.initials||'')+' (room '+r.room+')', r.home);
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+'<a onclick="nav(\'#/branch/'+r.home_id+'/residents\')">'+esc(r.home)+'</a><span>›</span>'+esc(r.name)+'</div>';
     h+='<div style="display:flex;gap:18px;align-items:center;margin-top:6px">'+avatar(id, r.name, 84)+'<div><h1>'+esc(r.name)+'</h1><div class="sub">Room '+esc(r.room)+(r.age?' · '+r.age+' years':'')+(r.admitted?' · admitted '+esc(r.admitted):'')+(r.eol?' · '+esc(r.eol):'')+(r.status!=='in residence'?' · '+esc(r.status):'')+'</div>'+
-      '<div class="actions" style="margin-top:8px"><a href="'+esc(r.pcs_link)+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><button class="primary" style="padding:6px 14px" onclick="askAudit(\''+id+'\')" data-tip="Puts this resident at the front of tonight\'s audit list">Audit next</button><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
+      '<div class="actions" style="margin-top:8px"><a href="'+esc(pcsUrl(r.pcs_link, r.home_id))+'" target="_blank" rel="noopener">Open in PCS ↗</a><a onclick="nav(\'#/careplan/'+id+'\')">Care plan</a><button class="primary" style="padding:6px 14px" onclick="askAudit(\''+id+'\')" data-tip="Puts this resident at the front of tonight\'s audit list">Audit next</button><label style="color:var(--accent);cursor:pointer">'+(r.avatar||AV[id]?'Change photo':'Add photo')+'<input type="file" accept="image/*" style="display:none" onchange="uploadPhoto(\''+id+'\', this)"></label></div></div></div>';
     var open=d.findings.filter(function(f){return f.status==='open';});
     var qOpen=(d.questions||[]).filter(function(q){ return !String(q.answer||'').trim(); });
     var tabs=[['today','Current status'],['alerts','Alerts ('+open.length+')']].concat(qOpen.length||tab==='questions'?[['questions','Queries'+(qOpen.length?' ('+qOpen.length+')':'')]]:[]).concat(SHOW_TRENDS||tab==='trends'?[['trends','Trends']]:[]).concat([['falls','Falls and behaviour'+((d.falls||[]).length+(d.behaviour||[]).length?' ('+((d.falls||[]).length+(d.behaviour||[]).length)+')':'')],['profile','Clinical profile'],['records','Registers & audits']]);
@@ -1090,7 +1094,7 @@ function drawResident(id, tab, d){
     if (tab==='today'){
       var n=d.now, sq=function(t,v,c,go){ var col=(c||colourOf(v)||'none'); return '<div class="'+esc(col)+'" style="cursor:pointer" '+(go.indexOf('http')===0?'onclick="window.open(\''+go+'\',\'_blank\')" data-tip="Open in PCS"':'onclick="nav(\''+go+'\')"')+'><b>'+t+'</b>'+esc(String(v||'No data').replace(/^\w+\s*–\s*/,''))+'</div>'; };
       var P2='https://care.personcentredsoftware.com';
-      h+='<div class="sub" style="margin-bottom:10px">As PCS showed it on '+esc(n.date||'–')+'.</div><div class="sq">'+sq('Assessments',n.assessments,'',P2+'/MCM/RiskAssessments/Index/'+id+'?filter=both&cid='+r.home_id)+sq('Care plans',n.care_plans,'',P2+'/MCM/CarePlan/Index/'+id)+sq('Medical',n.medical,'',P2+'/MCM/WoundCare/Index/'+id)+sq('Fluids',n.fluid,n.fluid_colour,'#/resident/'+id+'/trends')+sq('Bowels',n.bowels,n.bowels_colour,'#/resident/'+id+'/trends')+sq('MUST',n.must,n.must_colour,'#/resident/'+id+'/trends')+'</div>';
+      h+='<div class="sub" style="margin-bottom:10px">As PCS showed it on '+esc(n.date||'–')+'.</div><div class="sq">'+sq('Assessments',n.assessments,'',P2+'/MCM/RiskAssessments/Index/'+id+'?filter=both&cid='+r.home_id)+sq('Care plans',n.care_plans,'',P2+'/MCM/CarePlan/Index/'+id+'?cid='+r.home_id)+sq('Medical',n.medical,'',P2+'/MCM/WoundCare/Index/'+id+'?cid='+r.home_id)+sq('Fluids',n.fluid,n.fluid_colour,'#/resident/'+id+'/trends')+sq('Bowels',n.bowels,n.bowels_colour,'#/resident/'+id+'/trends')+sq('MUST',n.must,n.must_colour,'#/resident/'+id+'/trends')+'</div>';
       if (open.length) h+='<h2>Open alerts</h2>'+open.map(function(a){ a.name=r.name; a.home_id=r.home_id; return alertHtml(a); }).join('');
     } else if (tab==='alerts'){
       h+=open.length?open.map(function(a){ a.name=r.name; a.home_id=r.home_id; return alertHtml(a); }).join(''):'<p class="empty">No open alerts.</p>';
@@ -1605,7 +1609,7 @@ function carePlanView(id){
   call('getCarePlan', id).then(function(d){
     var h='<div class="rep"><div class="crumbs"><a onclick="history.back()">‹ Back</a></div><h1>Care plan</h1><div class="sub">'+esc(d.name||'')+(d.room?' · Room '+esc(d.room):'')+(d.date?' · copied from PCS '+esc(d.date):'')+' · read-only: change it in PCS</div>';
     if (!d.plans || !d.plans.length){
-      h+='<div class="card" style="margin-top:14px">No copy of this care plan yet. It is read during the resident\'s next audit or weekly review. <a onclick="askAudit(\''+id+'\')">Request an audit now</a>'+(d.pcs_link?' or <a href="'+esc(d.pcs_link)+'" target="_blank" rel="noopener">open PCS ↗</a>':'')+'.</div></div>';
+      h+='<div class="card" style="margin-top:14px">No copy of this care plan yet. It is read during the resident\'s next audit or weekly review. <a onclick="askAudit(\''+id+'\')">Request an audit now</a>'+(d.pcs_link?' or <a href="'+esc(pcsUrl(d.pcs_link, d.home_id))+'" target="_blank" rel="noopener">open PCS ↗</a>':'')+'.</div></div>';
       $('app').innerHTML=h; return;
     }
     h+='<div class="side jump noprint">'+d.plans.map(function(p,i){ return '<a onclick="document.getElementById(\'cp_'+i+'\').scrollIntoView({behavior:\'smooth\'})">'+esc(p.title||('Plan '+(i+1)))+'</a>'; }).join('')+'</div>';
