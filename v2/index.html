@@ -358,6 +358,18 @@
   .v2toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,8px);opacity:0;display:flex;gap:8px;align-items:center;max-width:min(92vw,520px);background:#1d2420;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:300;transition:opacity .15s ease,transform .15s ease;box-shadow:0 10px 30px -12px rgba(0,0,0,.5)}
   .v2toast.on{opacity:1;transform:translate(-50%,0)}.v2toast.err{background:#7d241d}.v2toast i{font-style:normal;font-weight:600}
 </style>
+
+<style id="v2polishcss">
+  html{scrollbar-gutter:stable}                       /* pages no longer shift sideways when the scrollbar comes and goes */
+  @media (min-width:1151px){.bgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .bcard{padding:16px;gap:12px}.bcnums{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .alert.urgent::before{box-shadow:none}
+  #askTab svg{display:none}
+  .hcard .sub:empty{display:none}
+  .v2upd{color:#2f6f5e}
+  /* phones: tabs wrap instead of running off the side, and nothing floats over the figures (Ask PCS stays in the menu) */
+  @media (max-width:700px){#askTab,.v2pill{display:none}.layout .side{flex-wrap:wrap;row-gap:0}.side .tabind{display:none}.side.hasind a.on{border-bottom-color:var(--ink) !important}.fithd{display:flex;flex-direction:column;align-items:flex-start}.fithd .mailme{order:3;margin:12px 0 0;float:none;position:static}}
+</style>
 </head>
 <body>
 <header id="top" class="topbar" style="display:none">
@@ -697,7 +709,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-17b', NEW_BUILD=false;
+var BUILD='v2-2026-12-22a', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -733,7 +745,7 @@ function renderGroup(d){
   });
 }
 function audTile(ao){ var w=ao&&ao.waiting, n=ao&&ao.per_night;
-  return tile(w===undefined||w===null?'':w,'Audits waiting', (ao&&ao.paused)?'Audits are paused':n?'About '+n+' done each night':'Requested and scheduled audits',{go:'#/audits'}); }
+  return tile((ao&&ao.paused)?'Paused':w===undefined||w===null?'':w,'Audits', (ao&&ao.paused)?(w?w+' residents to audit when they restart':'Restart when ready'):n?'About '+n+' done each night':'Requested and scheduled audits',{go:'#/audits'}); }
 // The main page fits the screen on a computer: the to-do list and branch list scroll inside their own boxes.
 function fitHome(){ return;   // 6 Dec: the page scrolls as a whole; no boxes that scroll inside it
   var f=document.querySelector('.fit'); if(!f) return;
@@ -761,7 +773,7 @@ function todoRender(f){
   $('todo').innerHTML=list.length?h:'<p class="empty">No open items.</p>';
 }
 function pcsLine(p){ var b=p.status==='ok'?badge('good','PCS connected'):p.status==='signed out'?badge('urgent','PCS session expired'):p.status==='cookies'?badge('urgent','PCS refusing pages (cookies)'):badge('action',p.status==='unknown'?'PCS connection not yet reported':'PCS connection inactive');
-  return '<span title="'+esc(p.text||'')+'">'+b+'</span>'+(p.status!=='unknown'?' <span class="sub">'+esc(p.at||'')+'</span>':''); }
+  return '<span title="'+esc(p.text||'')+'">'+b+'</span>'+(p.status!=='unknown'?' <span class="sub">checked '+esc(String(p.at||'').split(' ').pop())+'</span>':''); }
 // "Read and review now": where the request stands
 function reqText(q){ return ''; }   // replaced by the live panel below (6 Dec 2026)
 // "Read and review now" (6 Dec 2026): when the branch was last reviewed, and after a request a live panel with
@@ -833,7 +845,7 @@ function branchView(id, sec, sub, quiet){
     var nq=0; Object.keys(d.questions||{}).forEach(function(x){ nq+=d.questions[x]; });
     var k=d.kpi, counts={alerts:d.findings.length, questions:nq, residents:k.residents, reviews:k.reviews_overdue+k.reviews_due, registers:d.registers.length+k.in_hospital, audits:d.audits.length};
     var h='<div class="crumbs">'+(ME.role==='admin'||HOMES.length>1?'<a onclick="nav(\'#/\')">All branches</a><span>›</span>':'')+esc(d.home.name)+'</div>'+
-      '<h1>'+esc(d.home.name)+'</h1>'+(ME.role==='admin'||ME.role==='owner'?'<div class="rfbar noprint"><button class="btn" id="rfBtn" onclick="refreshBranch(\''+d.home.home_id+'\')"'+(d.run&&d.run.request&&d.run.request.state!=='done'?' disabled':'')+'>Read and review now</button> <button class="btn" onclick="emailMe(this,\''+d.home.home_id+'\')">Email me a summary</button> <span class="sub" id="rfLast">Last reviewed '+esc(d.run&&d.run.review_when?d.run.review_when+' UK':'never')+'</span><div id="rfLive"></div></div>'+(setTimeout(rfInit.bind(null,d.home.home_id),60)&&''):'<div class="rfbar noprint"><button class="btn" onclick="emailMe(this,\''+d.home.home_id+'\')">Email me a summary</button></div>')+'<div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
+      '<h1>'+esc(d.home.name)+'</h1>'+(ME.role==='admin'||ME.role==='owner'?'<div class="rfbar noprint"><button class="btn" id="rfBtn" onclick="refreshBranch(\''+d.home.home_id+'\')"'+(d.run&&d.run.request&&d.run.request.state!=='done'?' disabled':'')+'>Read and review now</button> <button class="btn" onclick="emailMe(this,\''+d.home.home_id+'\')">Email me a summary</button><div id="rfLive"></div></div>'+(setTimeout(rfInit.bind(null,d.home.home_id),60)&&''):'<div class="rfbar noprint"><button class="btn" onclick="emailMe(this,\''+d.home.home_id+'\')">Email me a summary</button></div>')+'<div class="sub">'+runText(d.run)+' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/residents\')">'+k.residents+' residents</a>'+(k.in_hospital?' · <a onclick="nav(\'#/branch/'+d.home.home_id+'/registers/Hospital\')">'+k.in_hospital+' absent</a>':'')+'</div>';
     var tabA=function(s){ return '<a class="'+(s[0]===sec?'on':'')+'" onclick="nav(\'#/branch/'+id+'/'+s[0]+'\')">'+s[1]+(counts[s[0]]?'<span class="c">'+counts[s[0]]+'</span>':'')+'</a>'; };
     var main=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])>=0 && (s[0]!=='questions'||nq||sec==='questions'); }), more=SECTIONS.filter(function(s){ return MAIN_SECS.indexOf(s[0])<0; });
     var inMore=more.filter(function(s){ return s[0]===sec; })[0];
@@ -1293,8 +1305,8 @@ function hubCards(title, sub, sec, extra){
     return '<div class="card hcard click" onclick="nav(\'#/branch/'+x.home_id+'/'+sec+'\')"><div class="hc-top"><b>'+esc(x.name)+'</b><span class="sub">Open ›</span></div>'+(extra?extra(k):'')+'</div>'; }).join('')+'</div>';
   $('app').innerHTML=h;
 }
-function formsHub(){ hubCards('Daily checks','The daily care checks (LIVE DATA – PCS every day; LIVE DATA – PLAN on Monday, Wednesday and Friday), filled in from PCS after each sync. Choose a branch.','forms', function(k){ return '<div class="sub">'+(k.missed_mustdo!=null&&k.missed_mustdo!==''?k.missed_mustdo+' missed must-dos yesterday':'')+'</div>'; }); }
-function residentsHub(){ hubCards('Residents','Everyone in residence, with today\'s PCS summary. Choose a branch, or use Find a resident.','residents', function(k){ return '<div class="sub">'+(k.residents||0)+' residents'+(k.fluid_total?' · '+Math.round(100*k.fluid_met/k.fluid_total)+'% met fluid target':'')+'</div>'; });
+function formsHub(){ hubCards('Daily checks','The daily care checks, filled in from PCS after each read. The PCS check runs every day and the care plan check on Monday, Wednesday and Friday.','forms', function(k){ return '<div class="sub">'+(k.missed_mustdo!=null&&k.missed_mustdo!==''?k.missed_mustdo+' missed must-do'+(Number(k.missed_mustdo)===1?'':'s')+' yesterday':'')+'</div>'; }); }
+function residentsHub(){ hubCards('Residents','Everyone in residence, with today\'s PCS summary.','residents', function(k){ return '<div class="sub">'+(k.residents||0)+' residents'+(k.fluid_total?' · '+Math.round(100*k.fluid_met/k.fluid_total)+'% met fluid target':'')+'</div>'; });
   $('app').insertAdjacentHTML('beforeend','<h2>Across all branches</h2><div class="chips"><a onclick="nav(\'#/list/fluids\')">Below fluid target</a><a onclick="nav(\'#/list/must\')">Nutrition risk</a><a onclick="nav(\'#/list/reviews\')">Reviews overdue</a></div>'); }
 // ---- Monthly clinical governance report and staff lessons learned memo ----
 function monthName(m){ var p=String(m).split('-'); return ['January','February','March','April','May','June','July','August','September','October','November','December'][Number(p[1])-1]+' '+p[0]; }
@@ -1758,6 +1770,34 @@ if (RESET) showReset(); else if (TOKEN) start(); else showSignIn();
 (function(){ function label(){ var q=document.getElementById('q'); if(q&&!q.getAttribute('aria-label')) q.setAttribute('aria-label','Find a resident');
     [].forEach.call(document.querySelectorAll('textarea:not([aria-label]),input:not([aria-label]):not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select:not([aria-label])'),function(e){ if(e.closest('label')) return; var p=e.getAttribute('placeholder'); if(p) e.setAttribute('aria-label',p.replace(/…$/,'')); }); }
   label(); var lt=null; new MutationObserver(function(){ clearTimeout(lt); lt=setTimeout(label,300); }).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+<script id="v2polish">
+/* 22 Dec 2026: page memory that never empties itself, last figures shown at once, and small clean-ups. No data, rules or permissions change. */
+(function(){
+  // 1. Memory. Before, when the browser's small store filled up (11 branches), it was wiped, so pages reloaded from nothing and counts showed 0.
+  //    Now this tab keeps its own copy, and only the oldest branch copies make way in the browser's store.
+  var mem={}, get0=window.sget, del0=window.sdel, clr0=window.sclear;
+  window.sget=function(k){ if(mem[k]!==undefined){ try{ return JSON.parse(mem[k]); }catch(e){} } var v=get0(k); if(v===null&&k==='group') v=lastFigures(); return v; };
+  window.sput=function(k,v){ var s; try{ s=JSON.stringify(v); }catch(e){ return; } if(s===undefined) return; mem[k]=s; if(k==='group') keepFigures(v);
+    for(var n=0;n<14;n++){ try{ sessionStorage.setItem('nb:'+k,s); return; }catch(e){ var old=Object.keys(sessionStorage).filter(function(x){ return /^nb:(av|res|br):/.test(x)&&x!=='nb:'+k; })[0]; if(!old) return; sessionStorage.removeItem(old); } } };
+  window.sdel=function(k){ delete mem[k]; del0(k); };
+  window.sclear=function(){ mem={}; clr0(); };
+  var drop0=window.dropResCache; window.dropResCache=function(){ Object.keys(mem).forEach(function(k){ if(k.indexOf('res:')===0) delete mem[k]; }); return drop0.apply(this,arguments); };
+  // 2. The first page shows today's last figures at once while new ones load. Branch counts only: no resident or alert text is ever kept on the device.
+  var KEY='nb_v2_figures', ukDay=function(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date()); };
+  function who(){ return ME&&ME.email&&!ssGet('nb_preview')?String(ME.email).toLowerCase():''; }
+  function keepFigures(d){ var w=who(); if(!w||!d||!d.homes) return;
+    try{ localStorage.setItem(KEY,JSON.stringify({who:w,day:ukDay(),d:{now:d.now,advisory:d.advisory,eye:[],kept:1,homes:d.homes.map(function(h){ var k={},r=h.run||{}; Object.keys(h.kpi||{}).forEach(function(x){ if(typeof h.kpi[x]==='number') k[x]=h.kpi[x]; });
+      return {home_id:h.home_id,name:h.name,fresh:Number(h.fresh)||0,clar_q:Number(h.clar_q)||0,kpi:k,run:{status:r.status,fresh:r.fresh,review_state:r.review_state,review_when:r.review_when}}; })}})); }catch(e){} }
+  function lastFigures(){ var w=who(); if(!w) return null; try{ var o=JSON.parse(localStorage.getItem(KEY)||'null'); return o&&o.who===w&&o.day===ukDay()?o.d:null; }catch(e){ return null; } }
+  var out0=window.signedOut; window.signedOut=function(){ mem={}; try{ localStorage.removeItem(KEY); }catch(e){} return out0.apply(this,arguments); };
+  var rg0=window.renderGroup; window.renderGroup=function(d){ rg0(d); if(d&&d.kept){ var s=document.querySelector('.fithd .sub'); if(s){ var n=document.createElement('span'); n.className='v2upd'; n.setAttribute('role','status'); n.textContent='Figures from '+String(d.now||'').split(', ').pop()+' UK, updating now'; s.appendChild(document.createTextNode(' · ')); s.appendChild(n); } } };
+  // 3. Thousands separators on the big numbers
+  var tile0=window.tile; window.tile=function(v,l,s,o){ return tile0(typeof v==='number'?v.toLocaleString('en-GB'):v,l,s,o); };
+  // 4. Branch lists wait for the counts instead of showing 0
+  var hub0=window.hubCards, busy=false; window.hubCards=function(t,s,sec,extra){ var have=!!sget('group'); hub0(t,s,sec,have?extra:function(){ return '<div class="sub">Loading…</div>'; });
+    if(!have&&!busy){ busy=true; var at=ROUTE[0]; call('getGroup').then(function(d){ busy=false; if(d) sput('group',d); if(d&&ROUTE[0]===at) route(); }).catch(function(){ busy=false; [].forEach.call(document.querySelectorAll('.hcard .sub:last-child'),function(e){ if(e.textContent==='Loading…') e.textContent=''; }); }); } };
 })();
 </script>
 </body>
