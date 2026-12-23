@@ -367,6 +367,9 @@
   #askTab svg{display:none}
   .hcard .sub:empty{display:none}
   .v2upd{color:#2f6f5e}
+  .pwrow td{padding-top:4px;padding-bottom:16px}.pwrow .actions{margin:0;align-items:center}.pwrow input{min-width:260px}.pwrow .msg{margin:8px 0 0}
+  .ppl td:last-child{white-space:nowrap}.ppl .pwrow td{white-space:normal}
+  @media (max-width:700px){.pwrow form,.pwrow .sub,.pwrow .msg{max-width:calc(100vw - 72px)}.pwrow input{min-width:0;width:100%}}
   /* phones: tabs wrap instead of running off the side, and nothing floats over the figures (Ask PCS stays in the menu) */
   @media (max-width:700px){#askTab,.v2pill{display:none}.layout .side{flex-wrap:wrap;row-gap:0}.side .tabind{display:none}.side.hasind a.on{border-bottom-color:var(--ink) !important}.fithd{display:flex;flex-direction:column;align-items:flex-start}.fithd .mailme{order:3;margin:12px 0 0;float:none;position:static}}
 </style>
@@ -709,7 +712,7 @@ function groupView(){
 function updating(on){}
 // Self-update: open tabs check every 3 minutes for a newer version of the site and switch to it
 // quietly the next time the user changes page, so nobody has to refresh after an update.
-var BUILD='v2-2026-12-22a', NEW_BUILD=false;
+var BUILD='v2-2026-12-23a', NEW_BUILD=false;
 function checkBuild(){ fetch(location.pathname+'?build='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); })
   .then(function(t){ var m=t.match(/var BUILD='([^']+)'/); if (m && m[1]!==BUILD) NEW_BUILD=true; }).catch(function(){}); }
 setInterval(checkBuild, 180000);
@@ -1680,13 +1683,15 @@ function managers(d){
     '<select id="p_home">'+d.homes.filter(function(x){return x.home_id;}).map(function(x){return '<option value="'+x.home_id+'">'+esc(x.name)+'</option>';}).join('')+'</select>'+
     '<button class="primary" onclick="saveManager()">Save</button></div>'+
     '<p class="sub" style="margin:10px 0 0">New accounts sign in with the starting password set here. Passwords can be reset at any time with "Forgot your password?".</p></div>';
-  h+='<h2>Accounts</h2><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Sees</th><th>Password</th><th>Morning email</th><th></th></tr>'+d.people.map(function(p){
-    return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.email)+'</td><td>'+(p.role==='admin'?'Admin':'Branch manager')+'</td><td>'+esc(p.homes)+'</td><td class="sub">'+(p.has_password?'Set':'Not set yet')+'</td><td class="sub">'+(p.emails?'On':'Off')+'</td><td>'+
-      (p.active?'<a onclick="toggleManager(\''+esc(p.email)+'\',false)">Turn off</a>':'<span class="sub">Off</span> · <a onclick="toggleManager(\''+esc(p.email)+'\',true)">Turn on</a>')+'</td></tr>'; }).join('')+'</table>';
+  h+='<h2>Accounts</h2><table class="ppl"><tr><th>Name</th><th>Email</th><th>Role</th><th>Sees</th><th>Password</th><th>Morning email</th><th></th></tr>'+d.people.map(function(p){
+    return '<tr><td>'+esc(p.name)+'</td><td>'+esc(p.email)+'</td><td>'+(p.role==='admin'?'Admin':'Branch manager')+'</td><td>'+esc(p.homes)+'</td><td class="sub">'+(p.has_password?'Password set':'Not set yet')+'</td><td class="sub">'+(p.emails?'On':'Off')+'</td><td>'+
+      (p.email===(ME||{}).email?'':'<a onclick="pwRow(this)" data-email="'+esc(p.email)+'" data-name="'+esc(p.name)+'">Reset password</a> <span class="sub">·</span> ')+(p.active?'<a onclick="toggleManager(\''+esc(p.email)+'\',false)">Turn off</a>':'<span class="sub">Off</span> · <a onclick="toggleManager(\''+esc(p.email)+'\',true)">Turn on</a>')+'</td></tr>'; }).join('')+'</table>';
   h+='<p class="sub" style="margin-top:12px">Nobody gets emails unless they turn them on for themselves under My account.</p>';
   window.__people=d; $('app').innerHTML=h;
 }
 function saveManager(){
+  var known=((window.__people||{}).people||[]).filter(function(x){return String(x.email).toLowerCase()===$('p_email').value.trim().toLowerCase();})[0];
+  if(known){ toast('Sorry, '+known.name+' already has an account. Use Reset password in the list below.','error'); return; }
   var role=$('p_role').value;
   call('savePerson', { name:$('p_name').value, email:$('p_email').value, password:$('p_pw').value, role:role, home_ids: role==='admin'?[]:[$('p_home').value] })
     .then(function(d){ managers(d); toast('Saved'); }).catch(function(e){ toast(e.message); });
@@ -1798,6 +1803,24 @@ if (RESET) showReset(); else if (TOKEN) start(); else showSignIn();
   // 4. Branch lists wait for the counts instead of showing 0
   var hub0=window.hubCards, busy=false; window.hubCards=function(t,s,sec,extra){ var have=!!sget('group'); hub0(t,s,sec,have?extra:function(){ return '<div class="sub">Loading…</div>'; });
     if(!have&&!busy){ busy=true; var at=ROUTE[0]; call('getGroup').then(function(d){ busy=false; if(d) sput('group',d); if(d&&ROUTE[0]===at) route(); }).catch(function(){ busy=false; [].forEach.call(document.querySelectorAll('.hcard .sub:last-child'),function(e){ if(e.textContent==='Loading…') e.textContent=''; }); }); } };
+})();
+</script>
+<script id="v2people">
+/* Managers page: set a new password for someone, in place. Branches and role are not touched. */
+(function(){
+  function shut(){ var o=document.getElementById('pwRow'); if(o) o.remove(); }
+  window.pwRow=function(a){
+    var tr=a.closest('tr'), open=document.getElementById('pwRow'), same=open&&open.previousElementSibling===tr; shut(); if(same) return;
+    var n=document.createElement('tr'); n.id='pwRow'; n.className='pwrow'; var td=document.createElement('td'); td.colSpan=tr.children.length; n.appendChild(td);
+    td.innerHTML='<form class="actions" autocomplete="off" novalidate><input type="password" autocomplete="new-password" minlength="8" placeholder="New password (8+ characters)"><button class="primary" type="submit">Save new password</button><button type="button">Cancel</button></form><div class="sub"></div><div class="msg" role="alert"></div>';
+    var f=td.querySelector('form'), i=f.querySelector('input'), b=f.querySelectorAll('button'), m=td.querySelector('.msg'), who=a.dataset.name;
+    i.setAttribute('aria-label','New password for '+who); td.querySelector('.sub').textContent=who+' will be signed out and must use the new password. No email is sent, so tell them yourself.';
+    b[1].onclick=function(){ shut(); a.focus(); };
+    n.onkeydown=function(e){ if(e.key==='Escape'){ shut(); a.focus(); } };
+    f.onsubmit=function(e){ e.preventDefault(); if(i.value.length<8){ m.textContent='Please use at least 8 characters.'; i.focus(); return; }
+      b[0].disabled=true; m.textContent=''; call('setPersonPassword', a.dataset.email, i.value).then(function(d){ managers(d); toast('New password saved for '+who); })
+        .catch(function(x){ b[0].disabled=false; m.textContent=/unknown function/i.test(x.message)?'This is not available yet. Please reload the page and try again.':x.message; i.focus(); }); };
+    tr.after(n); i.focus(); };
 })();
 </script>
 </body>
