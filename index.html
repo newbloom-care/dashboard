@@ -118,6 +118,14 @@
   .alert .quick { padding:4px 12px; font-size:13px; }
   .alert .detail { display:none; padding:2px 20px 16px 80px; font-size:14.5px; } .alert.open .detail { display:block; }
   .alert .detail p { margin:9px 0; max-width:75ch; } .alert .detail b { display:block; font-size:12.5px; font-weight:500; color:var(--mute); }
+  .alert .detail .ev { margin:14px 0 9px; max-width:80ch; } .ev > b { margin-bottom:4px; }
+  .evr { display:flex; gap:14px; padding:8px 0; border-top:1px solid var(--rule2); } .ev > b + .evr { border-top:0; } .evr > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .evd { flex:none; width:78px; color:var(--mute); font-size:13px; line-height:1.65; white-space:nowrap; } .evr.q > div { color:var(--mute); }
+  .evmore summary, .evall summary { cursor:pointer; list-style:none; } .evmore summary::-webkit-details-marker, .evall summary::-webkit-details-marker { display:none; }
+  .evmore .more, .evall > summary { color:var(--ink2); font-weight:500; text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--faint); } .evmore[open] summary { display:none; }
+  .evall > summary { font-size:13.5px; padding:8px 0; border-top:1px solid var(--rule2); } .evall[open] > summary { margin-bottom:2px; }
+  .evmore summary:focus-visible, .evall summary:focus-visible { outline:2px solid var(--ink2); outline-offset:2px; border-radius:4px; }
+  @media (max-width:640px) { .evr { display:block; } .evd { display:block; width:auto; } }
   .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
   .todo-home { font-size:13px; color:var(--mute); margin:18px 0 6px; } .todo-home a { color:var(--ink2); font-weight:500; }
 
@@ -872,14 +880,41 @@ function pcsPage0(a, homeId){
   if (/must|assessment|waterlow|review/.test(t)) return { url: PCS+'/MCM/RiskAssessments/Index/'+r+'?filter=both&cid='+homeId, label:'View assessments in PCS' };
   return { url: a.pcs_link || (PCS+'/Monitor/ServiceUser/Details/'+r), label:'View resident in PCS' };
 }
+// 28 Dec 2026: evidence is a running log, one entry per review joined by " | ". Show the latest facts and how it started; keep every entry one click away.
+var EV_M={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function evParse(t){
+  var now=new Date(), L=String(t||'').split(/\s+\|\s+/).filter(function(s){ return s.trim(); }).map(function(s, i){
+    s=s.trim().replace(/^Earlier:\s*/i,''); var m=/^(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* review\s*(?:\((?:[^()]|\([^()]*\))*\))?\s*:\s*/i.exec(s), e={i:i, full:s, text:s, day:'', n:0};
+    if(m){ var mo=EV_M[m[2].toLowerCase()], y=now.getFullYear()-(mo>now.getMonth()+2?1:0); e.day=(+m[1])+' '+m[2]; e.n=y*10000+mo*100+(+m[1]); e.text=s.slice(m[0].length); if(e.text) e.text=e.text.charAt(0).toUpperCase()+e.text.slice(1); else e.text=s; }
+    // "Nothing new" only when every part of the entry says so and it carries no reading, time or name
+    e.quiet=!!m && e.text.length<260 && !/\d{1,2}:\d\d|\d\s?(ml|kg|mg|mmol|%|days)|\b(but|however|although|except|respected|refused|declined|settled|ate|drank|staff)\b/i.test(e.text) && e.text.replace(/\.\s*$/,'').split(/[.;]\s+/).every(function(c){ return /^(nothing (new|further|more|in )|no (change|changes|further|new )|still (open|no |not )|unchanged|(gp|nurse|pharmacist)? ?(confirmation|review|decision) (still )?not )/i.test(c); });
+    return e; });
+  return L;
+}
+function evLong(t){ return t.length>420?'<details class="evmore"><summary><span class="evcut">'+esc(t.slice(0,360).replace(/\s+\S*$/,''))+'… </span><span class="more">Read all</span></summary>'+esc(t)+'</details>':esc(t); }
+function evidenceHtml(t){
+  var L=evParse(t); if(!L.length) return '';
+  if(L.length===1) return '<div class="ev"><b>Evidence from PCS</b><div class="evt">'+evLong(L[0].day?L[0].text:L[0].full)+'</div></div>';
+  var dated=L.filter(function(e){ return e.n; }).sort(function(a,b){ return b.n-a.n || b.i-a.i; }), undated=L.filter(function(e){ return !e.n; }), last=dated[0];
+  var back=/\|\s*Earlier:/i.test(String(t)), first=(back?undated[undated.length-1]:undated[0])||dated[dated.length-1], fresh=dated.filter(function(e){ return !e.quiet && e!==first; })[0];
+  var row=function(d, x, c){ return '<div class="evr'+(c||'')+'"><span class="evd">'+esc(d)+'</span><div>'+x+'</div></div>'; };
+  var h='<div class="ev"><b>Evidence from PCS</b>';
+  if(last&&last.quiet) h+=row(last.day, 'Checked again. '+(fresh?'Nothing new since '+esc(fresh.day)+'.':'Nothing new since it was first raised.'), ' q');
+  if(fresh) h+=row(fresh.day, evLong(fresh.text));
+  h+=row(first.day||'First raised', evLong(first.text));
+  var rest=dated.concat(undated);
+  if(rest.length>2||(last&&last.quiet)) h+='<details class="evall"><summary>Full history, '+rest.length+' entries</summary>'+rest.map(function(e){ return row(e.day||(e===first?'First raised':'Earlier note'), esc(e.text), e.quiet?' q':''); }).join('')+'</details>';
+  return h+'</div>';
+}
 function alertHtml(a, o){
   o=o||{}; var homeId=a.home_id||ROUTE[1], p=pcsPage(a, homeId);
   var who=a.resident_id ? avatar(a.resident_id, a.name, 34) : '<span class="av" style="width:34px;height:34px;font-size:12px">All</span>';
   return '<div class="alert '+esc(a.level)+'" id="al_'+esc(a.finding_id)+'"><div class="line" onclick="this.parentNode.classList.toggle(\'open\')">'+who+
     '<div class="t">'+esc(a.title)+'<div class="sub" style="font-weight:400">'+(o.home?esc(a.home)+' · ':'')+(a.resident_id?esc(a.name||a.initials)+' · Room '+esc(a.room):'Whole home')+'</div></div>'+
     '<span class="hide-sm">'+badge(a.level)+'</span><button class="quick noprint" onclick="event.stopPropagation();decide(\''+esc(a.finding_id)+'\',\'done\')" data-tip="Press once this has been dealt with and recorded in PCS">Done in PCS</button><span class="m">'+(a.overdue_days?'<span style="color:#d92d20">'+a.overdue_days+'d overdue</span>':(+a.days_open?'open '+a.days_open+'d':'new today'))+'</span></div>'+
-    '<div class="detail"><p><b>Clinical rationale</b>'+esc(a.reason)+'</p><p><b>Evidence from PCS</b>'+esc(a.evidence)+'</p>'+
+    '<div class="detail"><p><b>Clinical rationale</b>'+esc(a.reason)+'</p>'+
     '<div class="pcsdo"><b>Suggested action</b>'+esc(a.next_step||'Check the PCS record and act on it as your policy requires.')+(a.record_in_pcs?'<b style="margin-top:8px">What to record in PCS</b>'+esc(a.record_in_pcs):'')+'<div class="sub" style="margin-top:8px">When it is done and recorded in PCS, press Done in PCS. The next review checks PCS and brings it back if it is still showing.</div></div>'+
+    evidenceHtml(a.evidence)+
 
     '<p class="sub">'+(a.cqc?'CQC: '+esc(a.cqc)+' · ':'')+'Confidence: '+esc(a.confidence||'')+'</p>'+
     '<div class="actions"><a class="noprint" href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.label)+' ↗</a>'+(a.resident_id?'<a onclick="nav(\'#/resident/'+a.resident_id+'/alerts\')">Resident page</a>':'')+'</div>'+
