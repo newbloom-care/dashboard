@@ -996,16 +996,19 @@ function bReviews(d){
   return '<div class="sub" style="margin-bottom:10px">From each resident\'s PCS summary. Overdue first.</div><table><tr><th>Resident</th><th>Area</th><th>PCS status</th><th>State</th></tr>'+d.reviews.map(function(r){
     return '<tr class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"><td class="nw">'+avatar(r.resident_id,r.name,28)+' '+esc(r.name)+'<div class="sub">Room '+esc(r.room)+'</div></td><td>'+esc(r.area)+'</td><td>'+esc(r.detail)+'</td><td>'+(r.overdue?badge('urgent','Overdue'):badge('watch','Due'))+'</td></tr>'; }).join('')+'</table>';
 }
+// Opens the resident's wound page in PCS at that wound. PCS shows the photos; the dashboard never does.
+function woundPhotos(x){ return x.photos?'<a href="'+esc(x.photos)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">Photos in PCS ↗</a>':''; }
 function bRegisters(d, sub){
   var id=d.home.home_id, t=sub||'DoLS', away=d.residents.filter(function(r){return r.status!=='in residence';});
   var types=['DoLS','Incident','Wound','Hospital'];
   var h='<div class="chips">'+types.map(function(x){ var n=x==='Hospital'?away.length:d.registers.filter(function(r){return r.type===x;}).length; return '<a class="'+(x===t?'on':'')+'" onclick="nav(\'#/branch/'+id+'/registers/'+x+'\')">'+(x==='Hospital'?'Absent / in hospital':x==='Incident'?'Incidents':x==='Wound'?'Wounds':x)+' ('+n+')</a>'; }).join('')+'</div>';
   if (t==='Hospital') return h+(away.length?'<div class="people">'+away.map(function(r){ return resCard(r); }).join('')+'</div>':'<p class="empty">No residents currently absent.</p>');
-  var list=d.registers.filter(function(r){return r.type===t;});
+  var list=d.registers.filter(function(r){return r.type===t;}), ph=t==='Wound'&&list.some(function(r){return r.photos;});
+  if(ph) h+='<p class="sub">Open wounds from this morning\'s PCS wound report, earliest review first. Photos open in PCS, on that resident\'s wound page.</p>';
   if(!list.length) return h+'<p class="empty">No entries. Registers are populated from PCS each night.</p>';
-  return h+'<table><tr><th>Resident</th><th>What</th><th>Date</th><th>'+(t==='DoLS'?'Expires / review':'Due')+'</th><th>Status</th></tr>'+list.map(function(r){
+  return h+'<table><tr><th>Resident</th><th>What</th><th>Date</th><th>'+(t==='DoLS'?'Expires / review':ph?'Review due':'Due')+'</th><th>Status</th>'+(ph?'<th>Photos</th>':'')+'</tr>'+list.map(function(r){
     return '<tr'+(r.resident_id?' class="click" onclick="nav(\'#/resident/'+r.resident_id+'\')"':'')+'><td class="nw">'+esc(r.name||'')+'</td><td><b>'+esc(r.title)+'</b><div class="sub">'+esc(r.detail)+'</div></td><td class="nw">'+esc(r.date)+'</td><td class="nw">'+esc(r.due)+
-      (r.due_days!==null&&r.due_days!==undefined?(r.due_days<0?' '+badge('urgent','passed'):r.due_days===0?' '+badge('action','today'):r.due_days<=30?' '+badge('watch',r.due_days+(r.due_days===1?' day':' days')):''):'')+'</td><td>'+esc(r.status)+'</td></tr>'; }).join('')+'</table>';
+      (r.due_days!==null&&r.due_days!==undefined?(r.due_days<0?' '+badge('urgent','passed'):r.due_days===0?' '+badge('action','today'):r.due_days<=30?' '+badge('watch',r.due_days+(r.due_days===1?' day':' days')):''):'')+'</td><td>'+esc(r.status)+'</td>'+(ph?'<td class="nw">'+woundPhotos(r)+'</td>':'')+'</tr>'; }).join('')+'</table>';
 }
 var FORM_NAME={'LIVE DATA – PCS':'Daily care check (Live Data – PCS/Camascope)','LIVE DATA – WEEKLY SUMMARY':'Weekly summary (Live Data)','LIVE DATA – PLAN':'Care delivery check (Live Data – Plan)'};
 var FORM_HELP={
@@ -1177,7 +1180,7 @@ function drawResident(id, tab, d){
       h+='<h2>Baselines set by managers</h2>'+(d.baselines.length?'<table>'+d.baselines.map(function(b){ return '<tr><td>'+esc(b.what)+'</td><td class="sub nw">'+esc(b.set_by)+' · '+esc(b.set_on)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">None yet.</p>');
       h+='<p class="sub">'+d.documents+' scanned documents copied from PCS.</p>';
     } else {
-      h+='<h2 style="margin-top:0">Registers</h2>'+(d.registers.length?'<table>'+d.registers.map(function(x){ return '<tr><td>'+esc(x.type)+'</td><td><b>'+esc(x.title)+'</b><div class="sub">'+esc(x.detail)+'</div></td><td class="nw">'+esc(x.date)+'</td><td class="nw">'+esc(x.due)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Nothing on the registers.</p>');
+      h+='<h2 style="margin-top:0">Registers</h2>'+(d.registers.length?'<table>'+d.registers.map(function(x){ return '<tr><td>'+esc(x.type)+'</td><td><b>'+esc(x.title)+'</b><div class="sub">'+esc(x.detail)+'</div></td><td class="nw">'+esc(x.date)+'</td><td class="nw">'+esc(x.due)+'</td><td class="nw">'+woundPhotos(x)+'</td></tr>'; }).join('')+'</table>':'<p class="empty">Nothing on the registers.</p>');
       h+='<h2>Audits</h2>'+(d.audits.length?'<table>'+d.audits.map(function(a){ return '<tr class="click" onclick="nav(\'#/audit/'+a.audit_id+'\')"><td>'+esc(a.requested_on)+'</td><td>'+esc(a.status)+'</td><td>'+a.urgent+' urgent · '+a.important+' important · '+a.minor+' minor</td></tr>'; }).join('')+'</table>':'<p class="empty">No audits yet. <button class="primary" style="padding:6px 14px;margin-left:6px" onclick="askAudit(\''+id+'\')">Audit next</button></p>');
     }
     h+='<p class="advisory">'+esc(d.advisory)+'</p>';
